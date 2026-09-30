@@ -102,5 +102,8 @@
   "analytics_spent": "Spent",
   "analytics_net": "Net",
   "analytics_chart_title": "Income vs. expense vs. net",
-  "analytics_chart_subtitle": "Total income and expense across all categories compared to the net transaction flow."
+  "analytics_chart_subtitle": "Total income and expense across all categories compared to the net transaction flow.",
+  "analytics_sidebar_title": "{category} transactions",
+  "analytics_sidebar_subtitle": "Transactions for {month}.",
+  "analytics_sidebar_empty": "No transactions for {category} this month."
 }

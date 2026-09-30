@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useTable } from "@tanstack/react-table";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import type { MonthlyAnalyticsCategory } from "#/api/analytics";
 import { CategoryType } from "#/api/categories";
+import { CategoryTransactionsSheet } from "#/components/category-transactions-sheet";
 import {
 	DataTable,
 	DataTableCell,
@@ -147,6 +148,8 @@ function MonthlyAnalyticsPage() {
 	const { month: monthParam } = Route.useSearch();
 	const navigate = useNavigate();
 	const month = monthParam ?? currentMonth();
+	const [selectedCategory, setSelectedCategory] =
+		useState<MonthlyAnalyticsCategory | null>(null);
 
 	useEffect(() => {
 		if (!monthParam) {
@@ -166,6 +169,10 @@ function MonthlyAnalyticsPage() {
 		data: analytics?.categories ?? [],
 		columns,
 	});
+
+	const handleRowClick = (category: MonthlyAnalyticsCategory) => {
+		setSelectedCategory(category);
+	};
 
 	const setMonth = (value: string) => {
 		navigate({
@@ -225,13 +232,19 @@ function MonthlyAnalyticsPage() {
 						{m.analytics_error()}
 					</p>
 				) : table.getRowModel().rows.length > 0 ? (
-					<DataTable table={table} />
+					<DataTable table={table} onRowClick={handleRowClick} />
 				) : (
 					<p className="p-6 text-center text-muted-foreground">
 						{m.analytics_empty()}
 					</p>
 				)}
 			</div>
+
+			<CategoryTransactionsSheet
+				month={month}
+				category={selectedCategory}
+				onClose={() => setSelectedCategory(null)}
+			/>
 		</div>
 	);
 }

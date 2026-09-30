@@ -102,5 +102,8 @@
   "analytics_spent": "Ausgegeben",
   "analytics_net": "Netto",
   "analytics_chart_title": "Einnahmen vs. Ausgaben vs. Netto",
-  "analytics_chart_subtitle": "Gesamteinnahmen und -ausgaben über alle Kategorien im Vergleich zum Nettotransaktionsfluss."
+  "analytics_chart_subtitle": "Gesamteinnahmen und -ausgaben über alle Kategorien im Vergleich zum Nettotransaktionsfluss.",
+  "analytics_sidebar_title": "Transaktionen: {category}",
+  "analytics_sidebar_subtitle": "Transaktionen für {month}.",
+  "analytics_sidebar_empty": "Keine Transaktionen für {category} in diesem Monat."
 }
