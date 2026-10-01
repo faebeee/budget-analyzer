@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import type { MonthlyAnalyticsCategory } from "#/api/analytics";
 import { CategoryType } from "#/api/categories";
+import { CategoriesStatsCard } from "#/components/categories-stats-card";
 import { CategoryTransactionsSheet } from "#/components/category-transactions-sheet";
 import {
 	DataTable,
@@ -12,14 +13,6 @@ import {
 	DataTableHead,
 	dataTableFeatures,
 } from "#/components/data-table";
-import { MonthlyAnalyticsChart } from "#/components/monthly-analytics-chart";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "#/components/ui/card";
 import {
 	Select,
 	SelectContent,
@@ -211,15 +204,13 @@ function MonthlyAnalyticsPage() {
 			</div>
 
 			{analytics && (
-				<Card className="mt-8">
-					<CardHeader>
-						<CardTitle>{m.analytics_chart_title()}</CardTitle>
-						<CardDescription>{m.analytics_chart_subtitle()}</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<MonthlyAnalyticsChart totals={analytics.totals} />
-					</CardContent>
-				</Card>
+				<CategoriesStatsCard
+					title={m.analytics_chart_title()}
+					description={m.analytics_chart_subtitle()}
+					income={analytics.totals.income}
+					expense={analytics.totals.expense}
+					net={analytics.totals.net}
+				/>
 			)}
 
 			<div className="mt-8 w-full rounded-md border">

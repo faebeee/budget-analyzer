@@ -4,7 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { type Category, CategoryType } from "#/api/categories";
-import { CategoriesSummaryChart } from "#/components/categories-summary-chart";
+import { CategoriesStatsCard } from "#/components/categories-stats-card";
 import {
 	CategoryFormDialog,
 	type CategoryFormValues,
@@ -18,13 +18,6 @@ import {
 } from "#/components/data-table";
 import { DeleteCategoryDialog } from "#/components/delete-category-dialog";
 import { Button } from "#/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "#/components/ui/card";
 import {
 	useCategories,
 	useCreateCategory,
@@ -205,6 +198,23 @@ function CategoriesPage() {
 		columns,
 	});
 
+	const totals = useMemo(
+		() =>
+			(categories ?? []).reduce(
+				(acc, category) => {
+					const amount = Math.abs(category.monthlyLimit);
+					if (category.type === CategoryType.Income) {
+						acc.income += amount;
+					} else {
+						acc.expense += amount;
+					}
+					return acc;
+				},
+				{ expense: 0, income: 0 },
+			),
+		[categories],
+	);
+
 	return (
 		<div className="mx-auto max-w-4xl p-8">
 			<div className="flex items-start justify-between gap-4">
@@ -221,15 +231,13 @@ function CategoriesPage() {
 			</div>
 
 			{categories && categories.length > 0 && (
-				<Card className="mt-8">
-					<CardHeader>
-						<CardTitle>{m.categories_summary_title()}</CardTitle>
-						<CardDescription>{m.categories_summary_subtitle()}</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<CategoriesSummaryChart categories={categories} />
-					</CardContent>
-				</Card>
+				<CategoriesStatsCard
+					title={m.categories_summary_title()}
+					description={m.categories_summary_subtitle()}
+					income={totals.income}
+					expense={totals.expense}
+					net={totals.income - totals.expense}
+				/>
 			)}
 
 			<div className="mt-8 rounded-md border">

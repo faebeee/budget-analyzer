@@ -25,14 +25,17 @@ const navItems = [
 		icon: Shapes,
 	},
 	{
-		title: m.nav_analytics(),
-		to: "/analytics/monthly" as const,
-		icon: BarChart3,
-	},
-	{
 		title: m.nav_import(),
 		to: "/import" as const,
 		icon: Upload,
+	},
+];
+
+const analyticsItems = [
+	{
+		title: m.nav_analytics_monthly(),
+		to: "/analytics/monthly" as const,
+		icon: BarChart3,
 	},
 ];
 
@@ -59,6 +62,30 @@ export function AppSidebar() {
 					<SidebarGroupContent>
 						<SidebarMenu>
 							{navItems.map((item) => (
+								<SidebarMenuItem key={item.to}>
+									<SidebarMenuButton
+										asChild
+										isActive={
+											pathname === item.to || pathname.startsWith(`${item.to}/`)
+										}
+										tooltip={item.title}
+									>
+										<Link to={item.to}>
+											<item.icon />
+											<span>{item.title}</span>
+										</Link>
+									</SidebarMenuButton>
+								</SidebarMenuItem>
+							))}
+						</SidebarMenu>
+					</SidebarGroupContent>
+				</SidebarGroup>
+
+				<SidebarGroup>
+					<SidebarGroupLabel>Analytics</SidebarGroupLabel>
+					<SidebarGroupContent>
+						<SidebarMenu>
+							{analyticsItems.map((item) => (
 								<SidebarMenuItem key={item.to}>
 									<SidebarMenuButton
 										asChild
