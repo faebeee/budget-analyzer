@@ -34,9 +34,18 @@ export interface YearlyAnalyticsTotals {
 	net: number;
 }
 
+export interface YearlyAnalyticsCategory {
+	id: number;
+	name: string;
+	type: CategoryType;
+	monthlyLimit: number;
+	spentByMonth: number[];
+}
+
 export interface YearlyAnalyticsResponse {
 	year: string;
 	months: YearlyAnalyticsMonth[];
+	categories: YearlyAnalyticsCategory[];
 	totals: YearlyAnalyticsTotals;
 }
 

@@ -54,10 +54,31 @@ describe('AnalyticsService', () => {
         { id: 2, name: 'Groceries', type: CategoryType.EXPENSE, monthlyLimit: 200, spent: 150 },
       ]);
     });
+
+    it('nets refunds against expenses within the same category', async () => {
+      categoriesRepository.find.mockResolvedValue([
+        { id: 2, name: 'Groceries', type: CategoryType.EXPENSE, monthlyLimit: 200 },
+      ]);
+      transactionsRepository.find.mockResolvedValue([
+        { amount: -150, category: { id: 2, type: CategoryType.EXPENSE } },
+        { amount: 20, category: { id: 2, type: CategoryType.EXPENSE } },
+      ]);
+
+      const result = await service.getMonthlyAnalytics('2026-01');
+
+      expect(result.categories).toEqual([
+        { id: 2, name: 'Groceries', type: CategoryType.EXPENSE, monthlyLimit: 200, spent: 130 },
+      ]);
+      expect(result.totals).toEqual({ income: 20, expense: 150, net: -130 });
+    });
   });
 
   describe('getYearlyAnalytics', () => {
     it('buckets transactions by month and computes net per month and totals', async () => {
+      categoriesRepository.find.mockResolvedValue([
+        { id: 1, name: 'Salary', type: CategoryType.INCOME },
+        { id: 2, name: 'Groceries', type: CategoryType.EXPENSE },
+      ]);
       transactionsRepository.find.mockResolvedValue([
         {
           date: new Date(2026, 0, 15),
@@ -101,12 +122,92 @@ describe('AnalyticsService', () => {
       expect(result.totals).toEqual({ income: 1000, expense: 250, net: 750 });
     });
 
+    it('aggregates per-category spend across the twelve months', async () => {
+      categoriesRepository.find.mockResolvedValue([
+        { id: 1, name: 'Salary', type: CategoryType.INCOME, monthlyLimit: 0 },
+        { id: 2, name: 'Groceries', type: CategoryType.EXPENSE, monthlyLimit: 200 },
+      ]);
+      transactionsRepository.find.mockResolvedValue([
+        {
+          date: new Date(2026, 0, 15),
+          amount: 1000,
+          category: { id: 1, type: CategoryType.INCOME },
+        },
+        {
+          date: new Date(2026, 0, 20),
+          amount: -200,
+          category: { id: 2, type: CategoryType.EXPENSE },
+        },
+        {
+          date: new Date(2026, 5, 10),
+          amount: -50,
+          category: { id: 2, type: CategoryType.EXPENSE },
+        },
+      ]);
+
+      const result = await service.getYearlyAnalytics('2026');
+
+      expect(result.categories).toEqual([
+        {
+          id: 1,
+          name: 'Salary',
+          type: CategoryType.INCOME,
+          monthlyLimit: 0,
+          spentByMonth: [1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        },
+        {
+          id: 2,
+          name: 'Groceries',
+          type: CategoryType.EXPENSE,
+          monthlyLimit: 200,
+          spentByMonth: [200, 0, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0],
+        },
+      ]);
+    });
+
     it('defaults to the current year when none is provided', async () => {
+      categoriesRepository.find.mockResolvedValue([]);
       transactionsRepository.find.mockResolvedValue([]);
 
       const result = await service.getYearlyAnalytics();
 
       expect(result.year).toBe(String(new Date().getFullYear()));
+    });
+
+    it('nets refunds against expenses within the same category per month', async () => {
+      categoriesRepository.find.mockResolvedValue([
+        { id: 2, name: 'Groceries', type: CategoryType.EXPENSE, monthlyLimit: 200 },
+      ]);
+      transactionsRepository.find.mockResolvedValue([
+        {
+          date: new Date(2026, 0, 20),
+          amount: -150,
+          category: { id: 2, type: CategoryType.EXPENSE },
+        },
+        {
+          date: new Date(2026, 0, 25),
+          amount: 20,
+          category: { id: 2, type: CategoryType.EXPENSE },
+        },
+      ]);
+
+      const result = await service.getYearlyAnalytics('2026');
+
+      expect(result.categories).toEqual([
+        {
+          id: 2,
+          name: 'Groceries',
+          type: CategoryType.EXPENSE,
+          monthlyLimit: 200,
+          spentByMonth: [130, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        },
+      ]);
+      expect(result.months[0]).toEqual({
+        month: '2026-01',
+        income: 20,
+        expense: 150,
+        net: -130,
+      });
     });
   });
 });

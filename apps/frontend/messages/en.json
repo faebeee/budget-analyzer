@@ -115,5 +115,8 @@
   "analytics_year": "Year",
   "analytics_yearly_chart_title": "Income vs. expense vs. net",
   "analytics_yearly_chart_subtitle": "Total income, expense and net for each month of the selected year.",
-  "analytics_yearly_month_column": "Month"
+  "analytics_yearly_month_column": "Month",
+  "analytics_yearly_category_chart_title": "Spending per category",
+  "analytics_yearly_category_chart_subtitle": "Monthly expense breakdown per category for the selected year.",
+  "analytics_yearly_category_chart_empty": "No expense categories to chart for this year."
 }

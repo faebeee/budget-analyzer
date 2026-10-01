@@ -1,8 +1,25 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { useEffect, useMemo } from "react";
+import {
+	Area,
+	AreaChart,
+	CartesianGrid,
+	Line,
+	LineChart,
+	ReferenceLine,
+	XAxis,
+	YAxis,
+} from "recharts";
 import { z } from "zod";
+import { CategoryType } from "#/api/categories";
 import { CategoriesStatsCard } from "#/components/categories-stats-card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "#/components/ui/card";
 import {
 	type ChartConfig,
 	ChartContainer,
@@ -26,7 +43,11 @@ import {
 } from "#/components/ui/table";
 import { useYearlyAnalytics } from "#/hooks/use-analytics";
 import { useAvailableYears } from "#/hooks/use-transactions";
-import { financeColors, netTextClassName } from "#/lib/finance-colors";
+import {
+	categoryChartColor,
+	financeColors,
+	netTextClassName,
+} from "#/lib/finance-colors";
 import { formatCurrency } from "#/lib/format";
 import { m } from "#/paraglide/messages";
 
@@ -96,6 +117,20 @@ function YearlyAnalyticsPage() {
 			...entry,
 			monthLabel: formatMonthLabel(entry.month),
 		})) ?? [];
+
+	const expenseCategories = useMemo(
+		() =>
+			(analytics?.categories ?? []).filter(
+				(category) => category.type === CategoryType.Expense,
+			),
+		[analytics],
+	);
+
+	const monthLabels = useMemo(
+		() =>
+			(analytics?.months ?? []).map((entry) => formatMonthLabel(entry.month)),
+		[analytics],
+	);
 
 	return (
 		<div className="w-full p-8">
@@ -214,6 +249,92 @@ function YearlyAnalyticsPage() {
 							/>
 						</AreaChart>
 					</ChartContainer>
+				)}
+			</div>
+
+			<div className="mt-8 w-full">
+				<div>
+					<h2 className="text-lg font-semibold">
+						{m.analytics_yearly_category_chart_title()}
+					</h2>
+					<p className="mt-1 text-sm text-muted-foreground">
+						{m.analytics_yearly_category_chart_subtitle()}
+					</p>
+				</div>
+
+				{isLoading ? (
+					<p className="p-6 text-center text-muted-foreground">
+						{m.analytics_loading()}
+					</p>
+				) : isError ? (
+					<p className="p-6 text-center text-destructive">
+						{m.analytics_error()}
+					</p>
+				) : expenseCategories.length === 0 ? (
+					<p className="p-6 text-center text-muted-foreground">
+						{m.analytics_yearly_category_chart_empty()}
+					</p>
+				) : (
+					<div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{expenseCategories.map((category, index) => {
+							const color = categoryChartColor(index);
+							const config = {
+								spent: {
+									label: category.name,
+									color,
+								},
+							} satisfies ChartConfig;
+							const data = monthLabels.map((monthLabel, monthIndex) => ({
+								monthLabel,
+								spent: category.spentByMonth[monthIndex] ?? 0,
+							}));
+
+							return (
+								<Card key={category.id}>
+									<CardHeader>
+										<CardTitle>{category.name}</CardTitle>
+										<CardDescription>
+											{formatCurrency(
+												category.spentByMonth.reduce(
+													(sum, value) => sum + value,
+													0,
+												),
+											)}
+										</CardDescription>
+									</CardHeader>
+									<CardContent>
+										<ChartContainer config={config} className="w-full">
+											<LineChart data={data}>
+												<CartesianGrid vertical={false} />
+												<XAxis
+													dataKey="monthLabel"
+													tickLine={false}
+													axisLine={false}
+												/>
+												<YAxis tickLine={false} axisLine={false} />
+												<ChartTooltip content={<ChartTooltipContent />} />
+												{category.monthlyLimit > 0 && (
+													<ReferenceLine
+														y={category.monthlyLimit}
+														stroke="var(--color-expense)"
+														strokeDasharray="4 4"
+														strokeWidth={1.5}
+													/>
+												)}
+												<Line
+													dataKey="spent"
+													type="monotone"
+													stroke="var(--color-spent)"
+													strokeWidth={2}
+													dot={false}
+												/>
+											</LineChart>
+										</ChartContainer>
+									</CardContent>
+								</Card>
+							);
+						})}
+					</div>
 				)}
 			</div>
 

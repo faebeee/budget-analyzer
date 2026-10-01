@@ -2,12 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { Between, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Transaction } from '../transactions/entities/transaction.entity';
-import { Category, CategoryType } from '../categories/entities/category.entity';
+import { Category } from '../categories/entities/category.entity';
 import {
   MonthlyAnalyticsCategoryDto,
   MonthlyAnalyticsResponseDto,
 } from './dto/monthly-analytics-response.dto';
 import {
+  YearlyAnalyticsCategoryDto,
   YearlyAnalyticsMonthDto,
   YearlyAnalyticsResponseDto,
 } from './dto/yearly-analytics-response.dto';
@@ -75,13 +76,10 @@ export class AnalyticsService {
       }
 
       const current = spentByCategory.get(transaction.category.id) ?? 0;
-      spentByCategory.set(
-        transaction.category.id,
-        current + Math.abs(amount),
-      );
+      spentByCategory.set(transaction.category.id, current + amount);
 
-      if (transaction.category.type === CategoryType.INCOME) {
-        totalIncome += Math.abs(amount);
+      if (amount >= 0) {
+        totalIncome += amount;
       } else {
         totalExpense += Math.abs(amount);
       }
@@ -93,7 +91,7 @@ export class AnalyticsService {
         name: category.name,
         type: category.type,
         monthlyLimit: category.monthlyLimit,
-        spent: spentByCategory.get(category.id) ?? 0,
+        spent: Math.abs(spentByCategory.get(category.id) ?? 0),
       }),
     );
 
@@ -112,6 +110,10 @@ export class AnalyticsService {
     const targetYear = year ?? currentYear();
     const { start, end } = yearBounds(targetYear);
 
+    const categories = await this.categoriesRepository.find({
+      order: { name: 'ASC' },
+    });
+
     const transactions = await this.transactionsRepository.find({
       where: { date: Between(start, end) },
       relations: { category: true },
@@ -126,6 +128,8 @@ export class AnalyticsService {
         net: 0,
       }),
     );
+
+    const spentByCategoryByMonth = new Map<number, number[]>();
 
     let totalIncome = 0;
     let totalExpense = 0;
@@ -143,18 +147,37 @@ export class AnalyticsService {
         continue;
       }
 
-      if (transaction.category.type === CategoryType.INCOME) {
-        monthEntry.income += Math.abs(amount);
-        totalIncome += Math.abs(amount);
+      if (amount >= 0) {
+        monthEntry.income += amount;
+        totalIncome += amount;
       } else {
         monthEntry.expense += Math.abs(amount);
         totalExpense += Math.abs(amount);
       }
+
+      const categoryId = transaction.category.id;
+      const spentByMonth =
+        spentByCategoryByMonth.get(categoryId) ?? new Array(12).fill(0);
+      spentByMonth[monthIndex] += amount;
+      spentByCategoryByMonth.set(categoryId, spentByMonth);
     }
+
+    const categoriesAnalytics: YearlyAnalyticsCategoryDto[] = categories.map(
+      (category) => ({
+        id: category.id,
+        name: category.name,
+        type: category.type,
+        monthlyLimit: category.monthlyLimit,
+        spentByMonth: (
+          spentByCategoryByMonth.get(category.id) ?? new Array(12).fill(0)
+        ).map((value) => Math.abs(value)),
+      }),
+    );
 
     return {
       year: targetYear,
       months,
+      categories: categoriesAnalytics,
       totals: {
         income: totalIncome,
         expense: totalExpense,
