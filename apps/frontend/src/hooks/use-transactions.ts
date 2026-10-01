@@ -32,6 +32,18 @@ export function useAvailableYears() {
 	});
 }
 
+export function suggestedCategoryQueryKey(transactionId: number) {
+	return ["transactions", transactionId, "suggested-category"] as const;
+}
+
+export function useSuggestedCategory(transactionId: number, enabled: boolean) {
+	return useQuery({
+		queryKey: suggestedCategoryQueryKey(transactionId),
+		queryFn: () => transactionsApi.suggestedCategory(transactionId),
+		enabled,
+	});
+}
+
 function useInvalidateTransactions() {
 	const queryClient = useQueryClient();
 	return () => {

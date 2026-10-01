@@ -18,7 +18,18 @@ export interface CreateTransactionInput {
 	categoryId?: number | null;
 }
 
-export type UpdateTransactionInput = Partial<CreateTransactionInput>;
+export interface UpdateTransactionInput {
+	date?: string;
+	amount?: number;
+	description?: string;
+	categoryId?: number | null;
+}
+
+export interface SuggestedCategory {
+	categoryId: number;
+	categoryName: string;
+	confidence: number;
+}
 
 const BASE_PATH = "/transactions";
 
@@ -35,4 +46,8 @@ export const transactionsApi = {
 	update: (id: number, input: UpdateTransactionInput) =>
 		apiClient.patch<Transaction>(`${BASE_PATH}/${id}`, input),
 	remove: (id: number) => apiClient.delete<Transaction>(`${BASE_PATH}/${id}`),
+	suggestedCategory: (id: number) =>
+		apiClient.get<SuggestedCategory | null>(
+			`${BASE_PATH}/${id}/suggested-category`,
+		),
 };

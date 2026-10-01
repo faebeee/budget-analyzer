@@ -4,7 +4,33 @@ import { Between, Repository } from 'typeorm';
 import { Transaction } from './entities/transaction.entity';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
+import { SuggestedCategoryDto } from './dto/suggested-category.dto';
 import { CategoriesService } from '../categories/categories.service';
+
+/**
+ * Minimum trigram similarity (0-1) a historical transaction's description must
+ * reach against the target transaction before it is considered as a candidate
+ * for a category suggestion. Tuned empirically; raise to reduce false
+ * positives, lower to surface suggestions with less categorized history.
+ */
+const SUGGESTION_SIMILARITY_THRESHOLD = 0.25;
+
+/** How many of the most similar historical transactions to consider per suggestion. */
+const SUGGESTION_CANDIDATE_LIMIT = 5;
+
+/**
+ * Strips the parts of a transaction description that tend to vary between
+ * otherwise-identical recurring transactions (dates, reference/order numbers,
+ * card suffixes, ...) so that trigram similarity focuses on the stable
+ * merchant/payee portion of the text.
+ */
+function normalizeDescription(description: string): string {
+  return description
+    .toLowerCase()
+    .replace(/\d+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function currentMonth(): string {
   const now = new Date();
@@ -115,6 +141,64 @@ export class TransactionsService {
       },
     });
     return existing !== null;
+  }
+
+  async suggestCategory(id: number): Promise<SuggestedCategoryDto | null> {
+    const transaction = await this.findOne(id);
+    const normalized = normalizeDescription(transaction.description);
+    if (!normalized) {
+      return null;
+    }
+
+    const candidates = await this.transactionsRepository
+      .createQueryBuilder('transaction')
+      .select('transaction.categoryId', 'categoryId')
+      .addSelect(
+        `similarity(regexp_replace(lower(transaction.description), '[0-9]+', '', 'g'), :normalized)`,
+        'similarity',
+      )
+      .where('transaction.categoryId IS NOT NULL')
+      .andWhere('transaction.id != :id', { id })
+      .andWhere('transaction.deletedAt IS NULL')
+      .setParameter('normalized', normalized)
+      .orderBy('similarity', 'DESC')
+      .limit(SUGGESTION_CANDIDATE_LIMIT)
+      .getRawMany<{ categoryId: number; similarity: number }>();
+
+    const relevant = candidates.filter(
+      (candidate) => candidate.similarity >= SUGGESTION_SIMILARITY_THRESHOLD,
+    );
+    if (relevant.length === 0) {
+      return null;
+    }
+
+    const scoreByCategory = new Map<number, number>();
+    for (const candidate of relevant) {
+      scoreByCategory.set(
+        candidate.categoryId,
+        (scoreByCategory.get(candidate.categoryId) ?? 0) + candidate.similarity,
+      );
+    }
+
+    let bestCategoryId = relevant[0].categoryId;
+    let bestScore = -Infinity;
+    for (const [categoryId, score] of scoreByCategory) {
+      if (score > bestScore) {
+        bestScore = score;
+        bestCategoryId = categoryId;
+      }
+    }
+
+    const bestMatch = relevant.find(
+      (candidate) => candidate.categoryId === bestCategoryId,
+    );
+    const category = await this.categoriesService.findOne(bestCategoryId);
+
+    return {
+      categoryId: category.id,
+      categoryName: category.name,
+      confidence: bestMatch?.similarity ?? 0,
+    };
   }
 
   async createMany(

@@ -6,12 +6,21 @@ import { CategoriesService } from '../categories/categories.service';
 
 describe('TransactionsService', () => {
   let service: TransactionsService;
-  let repository: { find: ReturnType<typeof vi.fn>; createQueryBuilder: ReturnType<typeof vi.fn> };
+  let categoriesService: { findOne: ReturnType<typeof vi.fn> };
+  let repository: {
+    find: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     repository = {
       find: vi.fn(),
+      findOne: vi.fn(),
       createQueryBuilder: vi.fn(),
+    };
+    categoriesService = {
+      findOne: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -23,16 +32,14 @@ describe('TransactionsService', () => {
             create: vi.fn(),
             save: vi.fn(),
             find: repository.find,
-            findOne: vi.fn(),
+            findOne: repository.findOne,
             remove: vi.fn(),
             createQueryBuilder: repository.createQueryBuilder,
           },
         },
         {
           provide: CategoriesService,
-          useValue: {
-            findOne: vi.fn(),
-          },
+          useValue: categoriesService,
         },
       ],
     }).compile();
@@ -93,5 +100,59 @@ describe('TransactionsService', () => {
 
     expect(years).toContain(current);
     expect(years).toContain('2024');
+  });
+
+  describe('suggestCategory', () => {
+    function mockQueryBuilder(rawRows: Array<{ categoryId: number; similarity: number }>) {
+      const builder = {
+        select: vi.fn().mockReturnThis(),
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        setParameter: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        getRawMany: vi.fn().mockResolvedValue(rawRows),
+      };
+      repository.createQueryBuilder.mockReturnValue(builder);
+      return builder;
+    }
+
+    it('returns null when the transaction has no description to match on', async () => {
+      repository.findOne.mockResolvedValue({ id: 1, description: '   ' });
+
+      const result = await service.suggestCategory(1);
+
+      expect(result).toBeNull();
+      expect(repository.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('returns null when no candidate clears the similarity threshold', async () => {
+      repository.findOne.mockResolvedValue({ id: 1, description: 'Unique Store 123' });
+      mockQueryBuilder([{ categoryId: 5, similarity: 0.1 }]);
+
+      const result = await service.suggestCategory(1);
+
+      expect(result).toBeNull();
+    });
+
+    it('suggests the category with the highest aggregate similarity', async () => {
+      repository.findOne.mockResolvedValue({ id: 1, description: 'Netflix.com 123456' });
+      mockQueryBuilder([
+        { categoryId: 7, similarity: 0.9 },
+        { categoryId: 7, similarity: 0.8 },
+        { categoryId: 3, similarity: 0.85 },
+      ]);
+      categoriesService.findOne.mockResolvedValue({ id: 7, name: 'Subscriptions' });
+
+      const result = await service.suggestCategory(1);
+
+      expect(categoriesService.findOne).toHaveBeenCalledWith(7);
+      expect(result).toEqual({
+        categoryId: 7,
+        categoryName: 'Subscriptions',
+        confidence: 0.9,
+      });
+    });
   });
 });

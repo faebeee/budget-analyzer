@@ -68,4 +68,12 @@ describe('TransactionsController', () => {
 
     expect(spy).toHaveBeenCalled();
   });
+
+  it('suggestCategory delegates to the service', () => {
+    const spy = vi.spyOn(service, 'suggestCategory').mockResolvedValue(null);
+
+    controller.suggestCategory('42');
+
+    expect(spy).toHaveBeenCalledWith(42);
+  });
 });

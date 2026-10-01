@@ -1,7 +1,9 @@
+import { Sparkles } from "lucide-react";
 import { useId } from "react";
 import { toast } from "sonner";
 import type { Category } from "#/api/categories";
 import type { Transaction } from "#/api/transactions";
+import { Button } from "#/components/ui/button";
 import {
 	Select,
 	SelectContent,
@@ -10,7 +12,10 @@ import {
 	SelectValue,
 } from "#/components/ui/select";
 import { useCategories } from "#/hooks/use-categories";
-import { useUpdateTransaction } from "#/hooks/use-transactions";
+import {
+	useSuggestedCategory,
+	useUpdateTransaction,
+} from "#/hooks/use-transactions";
 import { ApiError } from "#/lib/api-client";
 import { m } from "#/paraglide/messages";
 
@@ -30,17 +35,17 @@ export function TransactionCategoryCell({
 	const selectId = useId();
 	const { data: categories } = useCategories();
 	const updateTransaction = useUpdateTransaction();
+	const isUncategorized = transaction.category === null;
+	const { data: suggestion } = useSuggestedCategory(
+		transaction.id,
+		isUncategorized,
+	);
 
 	const value = transaction.category
 		? String(transaction.category.id)
 		: NO_CATEGORY_VALUE;
 
-	const handleValueChange = async (newValue: string) => {
-		const categoryId = newValue === NO_CATEGORY_VALUE ? null : Number(newValue);
-		if (categoryId === (transaction.category?.id ?? null)) {
-			return;
-		}
-
+	const applyCategory = async (categoryId: number | null) => {
 		try {
 			await updateTransaction.mutateAsync({
 				id: transaction.id,
@@ -51,30 +56,63 @@ export function TransactionCategoryCell({
 		}
 	};
 
+	const handleValueChange = async (newValue: string) => {
+		const categoryId = newValue === NO_CATEGORY_VALUE ? null : Number(newValue);
+		if (categoryId === (transaction.category?.id ?? null)) {
+			return;
+		}
+		await applyCategory(categoryId);
+	};
+
+	const handleAcceptSuggestion = async () => {
+		if (!suggestion) {
+			return;
+		}
+		await applyCategory(suggestion.categoryId);
+	};
+
 	return (
-		<Select
-			value={value}
-			onValueChange={handleValueChange}
-			disabled={updateTransaction.isPending}
-		>
-			<SelectTrigger
-				id={selectId}
-				size="sm"
-				className="h-7 w-full px-2"
-				aria-label={m.transaction_category()}
+		<div className="flex flex-col items-center gap-1.5">
+			<Select
+				value={value}
+				onValueChange={handleValueChange}
+				disabled={updateTransaction.isPending}
 			>
-				<SelectValue placeholder={getDisplayValue(transaction.category)} />
-			</SelectTrigger>
-			<SelectContent>
-				<SelectItem value={NO_CATEGORY_VALUE}>
-					{m.transaction_no_category()}
-				</SelectItem>
-				{categories?.map((category) => (
-					<SelectItem key={category.id} value={String(category.id)}>
-						{category.name}
+				<SelectTrigger
+					id={selectId}
+					size="sm"
+					className="h-7 w-full px-2"
+					aria-label={m.transaction_category()}
+				>
+					<SelectValue placeholder={getDisplayValue(transaction.category)} />
+				</SelectTrigger>
+				<SelectContent>
+					<SelectItem value={NO_CATEGORY_VALUE}>
+						{m.transaction_no_category()}
 					</SelectItem>
-				))}
-			</SelectContent>
-		</Select>
+					{categories?.map((category) => (
+						<SelectItem key={category.id} value={String(category.id)}>
+							{category.name}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+			{isUncategorized && suggestion ? (
+				<Button
+					type="button"
+					variant="outline"
+					size="xs"
+					className="shrink-0 text-muted-foreground"
+					disabled={updateTransaction.isPending}
+					onClick={handleAcceptSuggestion}
+					aria-label={m.transaction_suggested_category_accept({
+						name: suggestion.categoryName,
+					})}
+				>
+					<Sparkles />
+					{m.transaction_suggested_category({ name: suggestion.categoryName })}
+				</Button>
+			) : null}
+		</div>
 	);
 }

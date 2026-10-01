@@ -58,6 +58,8 @@
   "transaction_date_required": "Datum ist erforderlich.",
   "transaction_description_required": "Beschreibung ist erforderlich.",
   "transaction_amount_invalid": "Betrag muss eine gültige Zahl sein.",
+  "transaction_suggested_category": "Vorschlag: {name}",
+  "transaction_suggested_category_accept": "Vorgeschlagene Kategorie {name} übernehmen",
   "nav_transactions": "Transaktionen",
   "nav_analytics_monthly": "Monatlich",
   "nav_import": "Import",
