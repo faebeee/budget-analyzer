@@ -9,6 +9,7 @@ export const transactionsQueryKey = (month?: string) =>
 	["transactions", month] as const;
 
 export const transactionsMonthsQueryKey = ["transactions", "months"] as const;
+export const transactionsYearsQueryKey = ["transactions", "years"] as const;
 
 export function useTransactions(month?: string) {
 	return useQuery({
@@ -21,6 +22,13 @@ export function useAvailableMonths() {
 	return useQuery({
 		queryKey: transactionsMonthsQueryKey,
 		queryFn: transactionsApi.listMonths,
+	});
+}
+
+export function useAvailableYears() {
+	return useQuery({
+		queryKey: transactionsYearsQueryKey,
+		queryFn: transactionsApi.listYears,
 	});
 }
 

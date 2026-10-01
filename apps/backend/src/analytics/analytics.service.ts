@@ -7,10 +7,18 @@ import {
   MonthlyAnalyticsCategoryDto,
   MonthlyAnalyticsResponseDto,
 } from './dto/monthly-analytics-response.dto';
+import {
+  YearlyAnalyticsMonthDto,
+  YearlyAnalyticsResponseDto,
+} from './dto/yearly-analytics-response.dto';
 
 function currentMonth(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function currentYear(): string {
+  return String(new Date().getFullYear());
 }
 
 function monthBounds(month: string): { start: Date; end: Date } {
@@ -19,6 +27,13 @@ function monthBounds(month: string): { start: Date; end: Date } {
   const monthIndex = Number(monthStr) - 1;
   const start = new Date(year, monthIndex, 1, 0, 0, 0, 0);
   const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+  return { start, end };
+}
+
+function yearBounds(year: string): { start: Date; end: Date } {
+  const yearNumber = Number(year);
+  const start = new Date(yearNumber, 0, 1, 0, 0, 0, 0);
+  const end = new Date(yearNumber, 11, 31, 23, 59, 59, 999);
   return { start, end };
 }
 
@@ -85,6 +100,61 @@ export class AnalyticsService {
     return {
       month: targetMonth,
       categories: categoriesAnalytics,
+      totals: {
+        income: totalIncome,
+        expense: totalExpense,
+        net: totalNet,
+      },
+    };
+  }
+
+  async getYearlyAnalytics(year?: string): Promise<YearlyAnalyticsResponseDto> {
+    const targetYear = year ?? currentYear();
+    const { start, end } = yearBounds(targetYear);
+
+    const transactions = await this.transactionsRepository.find({
+      where: { date: Between(start, end) },
+      relations: { category: true },
+    });
+
+    const months: YearlyAnalyticsMonthDto[] = Array.from(
+      { length: 12 },
+      (_, index) => ({
+        month: `${targetYear}-${String(index + 1).padStart(2, '0')}`,
+        income: 0,
+        expense: 0,
+        net: 0,
+      }),
+    );
+
+    let totalIncome = 0;
+    let totalExpense = 0;
+    let totalNet = 0;
+
+    for (const transaction of transactions) {
+      const amount = Number(transaction.amount);
+      const monthIndex = new Date(transaction.date).getMonth();
+      const monthEntry = months[monthIndex];
+
+      monthEntry.net += amount;
+      totalNet += amount;
+
+      if (!transaction.category) {
+        continue;
+      }
+
+      if (transaction.category.type === CategoryType.INCOME) {
+        monthEntry.income += Math.abs(amount);
+        totalIncome += Math.abs(amount);
+      } else {
+        monthEntry.expense += Math.abs(amount);
+        totalExpense += Math.abs(amount);
+      }
+    }
+
+    return {
+      year: targetYear,
+      months,
       totals: {
         income: totalIncome,
         expense: totalExpense,

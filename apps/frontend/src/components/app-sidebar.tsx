@@ -1,5 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ArrowLeftRight, BarChart3, Shapes, Upload } from "lucide-react";
+import {
+	ArrowLeftRight,
+	BarChart3,
+	CalendarRange,
+	Shapes,
+	Upload,
+} from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -36,6 +42,11 @@ const analyticsItems = [
 		title: m.nav_analytics_monthly(),
 		to: "/analytics/monthly" as const,
 		icon: BarChart3,
+	},
+	{
+		title: m.nav_analytics_yearly(),
+		to: "/analytics/yearly" as const,
+		icon: CalendarRange,
 	},
 ];
 

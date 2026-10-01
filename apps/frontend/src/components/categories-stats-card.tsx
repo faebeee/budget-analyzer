@@ -6,6 +6,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "#/components/ui/card";
+import { netTextClassName } from "#/lib/finance-colors";
 import { formatCurrency } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
@@ -37,7 +38,7 @@ export function CategoriesStatsCard({
 						<p className="text-sm text-muted-foreground">
 							{m.category_type_income()}
 						</p>
-						<p className="mt-1 text-2xl font-semibold">
+						<p className="mt-1 text-2xl font-semibold text-income">
 							{formatCurrency(income)}
 						</p>
 					</div>
@@ -45,7 +46,7 @@ export function CategoriesStatsCard({
 						<p className="text-sm text-muted-foreground">
 							{m.category_type_expense()}
 						</p>
-						<p className="mt-1 text-2xl font-semibold">
+						<p className="mt-1 text-2xl font-semibold text-expense">
 							{formatCurrency(expense)}
 						</p>
 					</div>
@@ -56,7 +57,7 @@ export function CategoriesStatsCard({
 						<p
 							className={cn(
 								"mt-1 text-2xl font-semibold",
-								net >= 0 ? "text-emerald-600" : "text-destructive",
+								netTextClassName(net),
 							)}
 						>
 							{formatCurrency(net)}

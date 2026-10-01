@@ -28,6 +28,7 @@ export const transactionsApi = {
 			month ? `${BASE_PATH}?month=${encodeURIComponent(month)}` : BASE_PATH,
 		),
 	listMonths: () => apiClient.get<string[]>(`${BASE_PATH}/months`),
+	listYears: () => apiClient.get<string[]>(`${BASE_PATH}/years`),
 	get: (id: number) => apiClient.get<Transaction>(`${BASE_PATH}/${id}`),
 	create: (input: CreateTransactionInput) =>
 		apiClient.post<Transaction>(BASE_PATH, input),

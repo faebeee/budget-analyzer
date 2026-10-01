@@ -60,6 +60,7 @@
   "transaction_amount_invalid": "Amount must be a valid number.",
   "nav_transactions": "Transactions",
   "nav_analytics_monthly": "Monthly",
+  "nav_analytics_yearly": "Yearly",
   "nav_import": "Import",
   "import_title": "Import transactions",
   "import_subtitle": "Upload a CSV file, preview the parsed transactions, and import them into your records.",
@@ -106,5 +107,11 @@
   "analytics_chart_subtitle": "Total income and expense across all categories compared to the net transaction flow.",
   "analytics_sidebar_title": "{category} transactions",
   "analytics_sidebar_subtitle": "Transactions for {month}.",
-  "analytics_sidebar_empty": "No transactions for {category} this month."
+  "analytics_sidebar_empty": "No transactions for {category} this month.",
+  "analytics_yearly_title": "Yearly analytics",
+  "analytics_yearly_subtitle": "See how your net income and expenses evolve across each month of the year.",
+  "analytics_year": "Year",
+  "analytics_yearly_chart_title": "Income vs. expense vs. net",
+  "analytics_yearly_chart_subtitle": "Total income, expense and net for each month of the selected year.",
+  "analytics_yearly_month_column": "Month"
 }

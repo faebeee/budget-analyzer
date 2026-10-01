@@ -21,6 +21,25 @@ export interface MonthlyAnalyticsResponse {
 	totals: MonthlyAnalyticsTotals;
 }
 
+export interface YearlyAnalyticsMonth {
+	month: string;
+	income: number;
+	expense: number;
+	net: number;
+}
+
+export interface YearlyAnalyticsTotals {
+	income: number;
+	expense: number;
+	net: number;
+}
+
+export interface YearlyAnalyticsResponse {
+	year: string;
+	months: YearlyAnalyticsMonth[];
+	totals: YearlyAnalyticsTotals;
+}
+
 const BASE_PATH = "/analytics";
 
 export const analyticsApi = {
@@ -29,5 +48,11 @@ export const analyticsApi = {
 			month
 				? `${BASE_PATH}/monthly?month=${encodeURIComponent(month)}`
 				: `${BASE_PATH}/monthly`,
+		),
+	getYearly: (year?: string) =>
+		apiClient.get<YearlyAnalyticsResponse>(
+			year
+				? `${BASE_PATH}/yearly?year=${encodeURIComponent(year)}`
+				: `${BASE_PATH}/yearly`,
 		),
 };

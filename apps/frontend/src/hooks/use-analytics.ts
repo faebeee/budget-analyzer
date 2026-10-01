@@ -10,3 +10,13 @@ export function useMonthlyAnalytics(month?: string) {
 		queryFn: () => analyticsApi.getMonthly(month),
 	});
 }
+
+export const yearlyAnalyticsQueryKey = (year?: string) =>
+	["analytics", "yearly", year] as const;
+
+export function useYearlyAnalytics(year?: string) {
+	return useQuery({
+		queryKey: yearlyAnalyticsQueryKey(year),
+		queryFn: () => analyticsApi.getYearly(year),
+	});
+}

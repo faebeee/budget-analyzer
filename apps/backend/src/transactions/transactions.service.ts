@@ -62,6 +62,19 @@ export class TransactionsService {
     return Array.from(months).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
   }
 
+  async findAvailableYears(): Promise<string[]> {
+    const rows = await this.transactionsRepository
+      .createQueryBuilder('transaction')
+      .select("to_char(transaction.date, 'YYYY')", 'year')
+      .distinct(true)
+      .orderBy('year', 'DESC')
+      .getRawMany<{ year: string }>();
+
+    const years = new Set(rows.map((row) => row.year));
+    years.add(String(new Date().getFullYear()));
+    return Array.from(years).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  }
+
   async findOne(id: number) {
     const transaction = await this.transactionsRepository.findOne({
       where: { id },

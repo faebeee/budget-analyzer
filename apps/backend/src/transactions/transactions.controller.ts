@@ -22,6 +22,11 @@ export class TransactionsController {
     return this.transactionsService.findAvailableMonths();
   }
 
+  @Get('years')
+  findAvailableYears() {
+    return this.transactionsService.findAvailableYears();
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.transactionsService.findOne(+id);

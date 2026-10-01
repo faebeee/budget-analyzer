@@ -78,4 +78,20 @@ describe('TransactionsService', () => {
 
     expect(months).toContain(current);
   });
+
+  it('findAvailableYears always includes the current year', async () => {
+    const current = String(new Date().getFullYear());
+
+    repository.createQueryBuilder.mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      distinct: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      getRawMany: vi.fn().mockResolvedValue([{ year: '2024' }]),
+    });
+
+    const years = await service.findAvailableYears();
+
+    expect(years).toContain(current);
+    expect(years).toContain('2024');
+  });
 });

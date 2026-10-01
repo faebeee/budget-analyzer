@@ -58,4 +58,14 @@ describe('TransactionsController', () => {
 
     expect(spy).toHaveBeenCalled();
   });
+
+  it('findAvailableYears delegates to the service', () => {
+    const spy = vi
+      .spyOn(service, 'findAvailableYears')
+      .mockResolvedValue(['2026']);
+
+    controller.findAvailableYears();
+
+    expect(spy).toHaveBeenCalled();
+  });
 });

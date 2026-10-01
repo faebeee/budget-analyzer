@@ -14,6 +14,7 @@ import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 import { Route as AnalyticsMonthlyRouteImport } from './routes/analytics/monthly'
+import { Route as AnalyticsYearlyRouteImport } from './routes/analytics/yearly'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +41,11 @@ const AnalyticsMonthlyRoute = AnalyticsMonthlyRouteImport.update({
   path: '/analytics/monthly',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnalyticsYearlyRoute = AnalyticsYearlyRouteImport.update({
+  id: '/analytics/yearly',
+  path: '/analytics/yearly',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/import': typeof ImportRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
+  '/analytics/yearly': typeof AnalyticsYearlyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/import': typeof ImportRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
+  '/analytics/yearly': typeof AnalyticsYearlyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +70,25 @@ export interface FileRoutesById {
   '/import': typeof ImportRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
+  '/analytics/yearly': typeof AnalyticsYearlyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/categories' | '/import' | '/transactions' | '/analytics/monthly'
+    | '/'
+    | '/categories'
+    | '/import'
+    | '/transactions'
+    | '/analytics/monthly'
+    | '/analytics/yearly'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/categories' | '/import' | '/transactions' | '/analytics/monthly'
+  to:
+    | '/'
+    | '/categories'
+    | '/import'
+    | '/transactions'
+    | '/analytics/monthly'
+    | '/analytics/yearly'
   id:
     | '__root__'
     | '/'
@@ -76,6 +96,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/transactions'
     | '/analytics/monthly'
+    | '/analytics/yearly'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -84,6 +105,7 @@ export interface RootRouteChildren {
   ImportRoute: typeof ImportRoute
   TransactionsRoute: typeof TransactionsRoute
   AnalyticsMonthlyRoute: typeof AnalyticsMonthlyRoute
+  AnalyticsYearlyRoute: typeof AnalyticsYearlyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -123,6 +145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnalyticsMonthlyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/analytics/yearly': {
+      id: '/analytics/yearly'
+      path: '/analytics/yearly'
+      fullPath: '/analytics/yearly'
+      preLoaderRoute: typeof AnalyticsYearlyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -132,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportRoute: ImportRoute,
   TransactionsRoute: TransactionsRoute,
   AnalyticsMonthlyRoute: AnalyticsMonthlyRoute,
+  AnalyticsYearlyRoute: AnalyticsYearlyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
