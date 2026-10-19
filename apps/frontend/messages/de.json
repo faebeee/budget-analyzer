@@ -43,11 +43,14 @@
   "transactions_month": "Monat",
   "transactions_show_uncategorized": "Nur unkategorisierte anzeigen",
   "transactions_empty_uncategorized": "Keine unkategorisierten Transaktionen für diesen Monat.",
+  "transactions_yearly_badge": "Jährlich",
   "transaction_date": "Datum",
   "transaction_description": "Beschreibung",
   "transaction_amount": "Betrag",
   "transaction_category": "Kategorie",
   "transaction_no_category": "Keine Kategorie",
+  "transaction_yearly": "Jährliche Transaktion",
+  "transaction_yearly_description": "Diese Transaktion erfolgt einmal pro Jahr. Ihre Kosten werden gleichmäßig auf alle 12 Monate dieses Jahres im Monatsbudget verteilt.",
   "transaction_edit": "Transaktion bearbeiten",
   "transaction_new": "Neue Transaktion",
   "transaction_delete_title": "Transaktion löschen",
@@ -108,5 +111,7 @@
   "analytics_chart_subtitle": "Gesamteinnahmen und -ausgaben über alle Kategorien im Vergleich zum Nettotransaktionsfluss.",
   "analytics_sidebar_title": "Transaktionen: {category}",
   "analytics_sidebar_subtitle": "Transaktionen für {month}.",
-  "analytics_sidebar_empty": "Keine Transaktionen für {category} in diesem Monat."
+  "analytics_sidebar_empty": "Keine Transaktionen für {category} in diesem Monat.",
+  "analytics_yearly_contributions_title": "Jährliche Transaktionen (anteilig)",
+  "analytics_yearly_contribution_description": "1/12 von {amount}, bezahlt am {date}."
 }

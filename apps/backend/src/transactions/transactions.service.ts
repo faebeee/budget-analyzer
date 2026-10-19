@@ -6,6 +6,7 @@ import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { SuggestedCategoryDto } from './dto/suggested-category.dto';
 import { CategoriesService } from '../categories/categories.service';
+import { currentMonth, monthBounds } from '../common/month.util';
 
 /**
  * Minimum trigram similarity (0-1) a historical transaction's description must
@@ -30,20 +31,6 @@ function normalizeDescription(description: string): string {
     .replace(/\d+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function currentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function monthBounds(month: string): { start: Date; end: Date } {
-  const [yearStr, monthStr] = month.split('-');
-  const year = Number(yearStr);
-  const monthIndex = Number(monthStr) - 1;
-  const start = new Date(year, monthIndex, 1, 0, 0, 0, 0);
-  const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
-  return { start, end };
 }
 
 @Injectable()

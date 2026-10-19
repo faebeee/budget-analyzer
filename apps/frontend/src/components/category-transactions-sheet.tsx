@@ -1,6 +1,9 @@
 import { useTable } from "@tanstack/react-table";
 import { useMemo } from "react";
-import type { MonthlyAnalyticsCategory } from "#/api/analytics";
+import type {
+	MonthlyAnalyticsCategory,
+	MonthlyYearlyContribution,
+} from "#/api/analytics";
 import type { Transaction } from "#/api/transactions";
 import {
 	DataTable,
@@ -23,6 +26,7 @@ import { m } from "#/paraglide/messages";
 interface CategoryTransactionsSheetProps {
 	month: string;
 	category: MonthlyAnalyticsCategory | null;
+	yearlyContributions: MonthlyYearlyContribution[];
 	onClose: () => void;
 }
 
@@ -74,6 +78,7 @@ const columns: DataTableColumnDef<Transaction, unknown>[] = [
 export function CategoryTransactionsSheet({
 	month,
 	category,
+	yearlyContributions,
 	onClose,
 }: CategoryTransactionsSheetProps) {
 	const { data: transactions, isLoading, isError } = useTransactions(month);
@@ -85,11 +90,21 @@ export function CategoryTransactionsSheet({
 		);
 	}, [transactions, category]);
 
+	const filteredYearlyContributions = useMemo(() => {
+		if (!category) return [];
+		return yearlyContributions.filter(
+			(contribution) => contribution.categoryId === category.id,
+		);
+	}, [yearlyContributions, category]);
+
 	const table = useTable({
 		features: dataTableFeatures,
 		data: filteredTransactions,
 		columns,
 	});
+
+	const hasContent =
+		filteredTransactions.length > 0 || filteredYearlyContributions.length > 0;
 
 	return (
 		<Sheet open={Boolean(category)} onOpenChange={(open) => !open && onClose()}>
@@ -118,7 +133,7 @@ export function CategoryTransactionsSheet({
 						<p className="text-center text-destructive">
 							{m.transactions_error()}
 						</p>
-					) : filteredTransactions.length === 0 ? (
+					) : !hasContent ? (
 						<p className="text-center text-muted-foreground">
 							{category
 								? m.analytics_sidebar_empty({
@@ -127,8 +142,46 @@ export function CategoryTransactionsSheet({
 								: ""}
 						</p>
 					) : (
-						<div className="rounded-md border">
-							<DataTable table={table} />
+						<div className="flex flex-col gap-4">
+							{filteredTransactions.length > 0 && (
+								<div className="rounded-md border">
+									<DataTable table={table} />
+								</div>
+							)}
+							{filteredYearlyContributions.length > 0 && (
+								<div className="rounded-md border">
+									<p className="border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+										{m.analytics_yearly_contributions_title()}
+									</p>
+									<ul className="divide-y">
+										{filteredYearlyContributions.map((contribution) => (
+											<li
+												key={contribution.id}
+												className="flex flex-col gap-1 px-3 py-2 text-sm"
+											>
+												<div className="flex items-center justify-between gap-2">
+													<span className="font-medium">
+														{contribution.description}
+													</span>
+													<span className="font-medium">
+														{formatCurrency(contribution.proratedAmount)}
+													</span>
+												</div>
+												<p className="text-xs text-muted-foreground">
+													{m.analytics_yearly_contribution_description({
+														amount: formatCurrency(
+															contribution.originalAmount,
+														),
+														date: dateFormatter.format(
+															new Date(contribution.originalDate),
+														),
+													})}
+												</p>
+											</li>
+										))}
+									</ul>
+								</div>
+							)}
 						</div>
 					)}
 				</div>

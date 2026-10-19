@@ -29,4 +29,8 @@ export class Transaction extends BaseEntity {
   @Column({ type: 'varchar' })
   @ApiProperty()
   description: string;
+
+  @Column({ type: 'boolean', default: false })
+  @ApiProperty()
+  isYearly: boolean;
 }

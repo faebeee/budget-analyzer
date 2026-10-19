@@ -234,6 +234,7 @@ function MonthlyAnalyticsPage() {
 			<CategoryTransactionsSheet
 				month={month}
 				category={selectedCategory}
+				yearlyContributions={analytics?.yearlyContributions ?? []}
 				onClose={() => setSelectedCategory(null)}
 			/>
 		</div>

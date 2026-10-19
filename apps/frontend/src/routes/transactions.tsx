@@ -94,9 +94,19 @@ function createColumns(
 			header: () => (
 				<DataTableHead>{m.transaction_description()}</DataTableHead>
 			),
-			cell: (info) => (
-				<DataTableCell>{info.getValue() as string}</DataTableCell>
-			),
+			cell: (info) => {
+				const transaction = info.row.original;
+				return (
+					<DataTableCell className="flex items-center gap-2">
+						<span>{info.getValue() as string}</span>
+						{transaction.isYearly && (
+							<span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+								{m.transactions_yearly_badge()}
+							</span>
+						)}
+					</DataTableCell>
+				);
+			},
 		},
 		{
 			accessorKey: "category",
@@ -249,6 +259,7 @@ function TransactionsPage() {
 				date: values.date,
 				description: values.description,
 				amount: values.amount,
+				isYearly: values.isYearly,
 				...(values.categoryId !== null
 					? { categoryId: values.categoryId }
 					: {}),

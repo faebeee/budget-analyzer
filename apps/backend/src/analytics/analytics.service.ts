@@ -4,39 +4,22 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { Category } from '../categories/entities/category.entity';
 import {
+  currentMonth,
+  currentYear,
+  monthBounds,
+  proratedMonthlyAmount,
+  yearBounds,
+} from '../common/month.util';
+import {
   MonthlyAnalyticsCategoryDto,
   MonthlyAnalyticsResponseDto,
+  MonthlyYearlyContributionDto,
 } from './dto/monthly-analytics-response.dto';
 import {
   YearlyAnalyticsCategoryDto,
   YearlyAnalyticsMonthDto,
   YearlyAnalyticsResponseDto,
 } from './dto/yearly-analytics-response.dto';
-
-function currentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function currentYear(): string {
-  return String(new Date().getFullYear());
-}
-
-function monthBounds(month: string): { start: Date; end: Date } {
-  const [yearStr, monthStr] = month.split('-');
-  const year = Number(yearStr);
-  const monthIndex = Number(monthStr) - 1;
-  const start = new Date(year, monthIndex, 1, 0, 0, 0, 0);
-  const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
-  return { start, end };
-}
-
-function yearBounds(year: string): { start: Date; end: Date } {
-  const yearNumber = Number(year);
-  const start = new Date(yearNumber, 0, 1, 0, 0, 0, 0);
-  const end = new Date(yearNumber, 11, 31, 23, 59, 59, 999);
-  return { start, end };
-}
 
 @Injectable()
 export class AnalyticsService {
@@ -52,13 +35,20 @@ export class AnalyticsService {
   ): Promise<MonthlyAnalyticsResponseDto> {
     const targetMonth = month ?? currentMonth();
     const { start, end } = monthBounds(targetMonth);
+    const targetYear = targetMonth.split('-')[0];
+    const { start: yearStart, end: yearEnd } = yearBounds(targetYear);
 
     const categories = await this.categoriesRepository.find({
       order: { name: 'ASC' },
     });
 
     const transactions = await this.transactionsRepository.find({
-      where: { date: Between(start, end) },
+      where: { date: Between(start, end), isYearly: false },
+      relations: { category: true },
+    });
+
+    const yearlyTransactions = await this.transactionsRepository.find({
+      where: { date: Between(yearStart, yearEnd), isYearly: true },
       relations: { category: true },
     });
 
@@ -67,22 +57,45 @@ export class AnalyticsService {
     let totalExpense = 0;
     let totalNet = 0;
 
-    for (const transaction of transactions) {
-      const amount = Number(transaction.amount);
+    const applyAmount = (
+      amount: number,
+      categoryId: number | undefined,
+    ): void => {
       totalNet += amount;
 
-      if (!transaction.category) {
-        continue;
+      if (categoryId === undefined) {
+        return;
       }
 
-      const current = spentByCategory.get(transaction.category.id) ?? 0;
-      spentByCategory.set(transaction.category.id, current + amount);
+      const current = spentByCategory.get(categoryId) ?? 0;
+      spentByCategory.set(categoryId, current + amount);
 
       if (amount >= 0) {
         totalIncome += amount;
       } else {
         totalExpense += Math.abs(amount);
       }
+    };
+
+    for (const transaction of transactions) {
+      applyAmount(Number(transaction.amount), transaction.category?.id);
+    }
+
+    const yearlyContributions: MonthlyYearlyContributionDto[] = [];
+    for (const transaction of yearlyTransactions) {
+      const originalAmount = Number(transaction.amount);
+      const proratedAmount = proratedMonthlyAmount(originalAmount);
+      applyAmount(proratedAmount, transaction.category?.id);
+
+      yearlyContributions.push({
+        id: transaction.id,
+        description: transaction.description,
+        categoryId: transaction.category?.id ?? null,
+        categoryName: transaction.category?.name ?? null,
+        originalAmount,
+        originalDate: transaction.date,
+        proratedAmount,
+      });
     }
 
     const categoriesAnalytics: MonthlyAnalyticsCategoryDto[] = categories.map(
@@ -103,6 +116,7 @@ export class AnalyticsService {
         expense: totalExpense,
         net: totalNet,
       },
+      yearlyContributions,
     };
   }
 
@@ -115,7 +129,12 @@ export class AnalyticsService {
     });
 
     const transactions = await this.transactionsRepository.find({
-      where: { date: Between(start, end) },
+      where: { date: Between(start, end), isYearly: false },
+      relations: { category: true },
+    });
+
+    const yearlyTransactions = await this.transactionsRepository.find({
+      where: { date: Between(start, end), isYearly: true },
       relations: { category: true },
     });
 
@@ -135,16 +154,17 @@ export class AnalyticsService {
     let totalExpense = 0;
     let totalNet = 0;
 
-    for (const transaction of transactions) {
-      const amount = Number(transaction.amount);
-      const monthIndex = new Date(transaction.date).getMonth();
+    const applyAmount = (
+      amount: number,
+      monthIndex: number,
+      categoryId: number | undefined,
+    ): void => {
       const monthEntry = months[monthIndex];
-
       monthEntry.net += amount;
       totalNet += amount;
 
-      if (!transaction.category) {
-        continue;
+      if (categoryId === undefined) {
+        return;
       }
 
       if (amount >= 0) {
@@ -155,11 +175,23 @@ export class AnalyticsService {
         totalExpense += Math.abs(amount);
       }
 
-      const categoryId = transaction.category.id;
       const spentByMonth =
         spentByCategoryByMonth.get(categoryId) ?? new Array(12).fill(0);
       spentByMonth[monthIndex] += amount;
       spentByCategoryByMonth.set(categoryId, spentByMonth);
+    };
+
+    for (const transaction of transactions) {
+      const amount = Number(transaction.amount);
+      const monthIndex = new Date(transaction.date).getMonth();
+      applyAmount(amount, monthIndex, transaction.category?.id);
+    }
+
+    for (const transaction of yearlyTransactions) {
+      const proratedAmount = proratedMonthlyAmount(Number(transaction.amount));
+      for (let monthIndex = 0; monthIndex < 12; monthIndex++) {
+        applyAmount(proratedAmount, monthIndex, transaction.category?.id);
+      }
     }
 
     const categoriesAnalytics: YearlyAnalyticsCategoryDto[] = categories.map(

@@ -15,10 +15,21 @@ export interface MonthlyAnalyticsTotals {
 	net: number;
 }
 
+export interface MonthlyYearlyContribution {
+	id: number;
+	description: string;
+	categoryId: number | null;
+	categoryName: string | null;
+	originalAmount: number;
+	originalDate: string;
+	proratedAmount: number;
+}
+
 export interface MonthlyAnalyticsResponse {
 	month: string;
 	categories: MonthlyAnalyticsCategory[];
 	totals: MonthlyAnalyticsTotals;
+	yearlyContributions: MonthlyYearlyContribution[];
 }
 
 export interface YearlyAnalyticsMonth {

@@ -21,7 +21,10 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "typeorm": "tsx $(node -p \"require.resolve('typeorm/cli.js')\")",
     "schema:sync": "tsx $(node -p \"require.resolve('typeorm/cli.js')\") schema:sync -d ./src/database/data-source.ts",
-    "schema:drop": "tsx $(node -p \"require.resolve('typeorm/cli.js')\") schema:drop -d ./src/database/data-source.ts"
+    "schema:drop": "tsx $(node -p \"require.resolve('typeorm/cli.js')\") schema:drop -d ./src/database/data-source.ts",
+    "migration:generate": "tsx $(node -p \"require.resolve('typeorm/cli.js')\") migration:generate -d ./src/database/data-source.ts",
+    "migration:run": "tsx $(node -p \"require.resolve('typeorm/cli.js')\") migration:run -d ./src/database/data-source.ts",
+    "migration:revert": "tsx $(node -p \"require.resolve('typeorm/cli.js')\") migration:revert -d ./src/database/data-source.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

@@ -15,4 +15,16 @@ export const dataSourceOptions: DataSourceOptions = {
   synchronize: false,
 };
 
+/**
+ * Options used by the running NestJS application. Identical to
+ * `dataSourceOptions`, minus the `migrations` glob: the app never runs
+ * migrations itself (that's a manual `npm run migration:run` step), and
+ * having TypeORM resolve the migration files at boot can crash under
+ * `tsx`'s ESM/CJS interop (ERR_REQUIRE_ESM_RACE_CONDITION).
+ */
+export const appDataSourceOptions: DataSourceOptions = {
+  ...dataSourceOptions,
+  migrations: [],
+};
+
 export default new DataSource(dataSourceOptions);

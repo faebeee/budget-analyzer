@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { z } from "zod";
 import { CategoryType } from "#/api/categories";
 import type { Transaction } from "#/api/transactions";
@@ -20,6 +20,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
+import { Switch } from "#/components/ui/switch";
 import { useCategories } from "#/hooks/use-categories";
 import { m } from "#/paraglide/messages";
 
@@ -34,6 +35,7 @@ const transactionFormSchema = z.object({
 			message: m.transaction_amount_invalid(),
 		}),
 	categoryId: z.number().nullable(),
+	isYearly: z.boolean(),
 });
 
 export type TransactionFormValues = z.infer<typeof transactionFormSchema>;
@@ -59,11 +61,13 @@ export function TransactionFormDialog({
 	isSubmitting,
 }: TransactionFormDialogProps) {
 	const { data: categories } = useCategories();
+	const isYearlySwitchId = useId();
 
 	const [date, setDate] = useState("");
 	const [description, setDescription] = useState("");
 	const [amount, setAmount] = useState("");
 	const [categoryId, setCategoryId] = useState<string>(NO_CATEGORY_VALUE);
+	const [isYearly, setIsYearly] = useState(false);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	useEffect(() => {
@@ -80,6 +84,7 @@ export function TransactionFormDialog({
 					? String(transaction.category.id)
 					: NO_CATEGORY_VALUE,
 			);
+			setIsYearly(transaction?.isYearly ?? false);
 			setErrors({});
 		}
 	}, [open, transaction]);
@@ -92,6 +97,7 @@ export function TransactionFormDialog({
 			description,
 			amount: Number(amount),
 			categoryId: categoryId === NO_CATEGORY_VALUE ? null : Number(categoryId),
+			isYearly,
 		});
 
 		if (!result.success) {
@@ -190,6 +196,24 @@ export function TransactionFormDialog({
 									))}
 								</SelectContent>
 							</Select>
+						</div>
+
+						<div className="grid gap-2">
+							<label
+								htmlFor={isYearlySwitchId}
+								className="flex cursor-pointer items-center gap-2 text-sm font-medium"
+							>
+								<Switch
+									id={isYearlySwitchId}
+									checked={isYearly}
+									onCheckedChange={setIsYearly}
+									aria-label={m.transaction_yearly()}
+								/>
+								{m.transaction_yearly()}
+							</label>
+							<p className="text-sm text-muted-foreground">
+								{m.transaction_yearly_description()}
+							</p>
 						</div>
 					</div>
 

@@ -29,6 +29,29 @@ export class MonthlyAnalyticsTotalsDto {
   net: number;
 }
 
+export class MonthlyYearlyContributionDto {
+  @ApiProperty()
+  id: number;
+
+  @ApiProperty()
+  description: string;
+
+  @ApiProperty({ nullable: true })
+  categoryId: number | null;
+
+  @ApiProperty({ nullable: true })
+  categoryName: string | null;
+
+  @ApiProperty()
+  originalAmount: number;
+
+  @ApiProperty()
+  originalDate: Date;
+
+  @ApiProperty()
+  proratedAmount: number;
+}
+
 export class MonthlyAnalyticsResponseDto {
   @ApiProperty()
   month: string;
@@ -38,4 +61,7 @@ export class MonthlyAnalyticsResponseDto {
 
   @ApiProperty({ type: MonthlyAnalyticsTotalsDto })
   totals: MonthlyAnalyticsTotalsDto;
+
+  @ApiProperty({ type: [MonthlyYearlyContributionDto] })
+  yearlyContributions: MonthlyYearlyContributionDto[];
 }

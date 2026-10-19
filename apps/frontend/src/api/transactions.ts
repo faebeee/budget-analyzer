@@ -7,6 +7,7 @@ export interface Transaction {
 	amount: number;
 	description: string;
 	category: Category | null;
+	isYearly: boolean;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -16,6 +17,7 @@ export interface CreateTransactionInput {
 	amount: number;
 	description: string;
 	categoryId?: number | null;
+	isYearly?: boolean;
 }
 
 export interface UpdateTransactionInput {
@@ -23,6 +25,7 @@ export interface UpdateTransactionInput {
 	amount?: number;
 	description?: string;
 	categoryId?: number | null;
+	isYearly?: boolean;
 }
 
 export interface SuggestedCategory {
