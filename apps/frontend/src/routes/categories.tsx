@@ -17,6 +17,7 @@ import {
 	dataTableFeatures,
 } from "#/components/data-table";
 import { DeleteCategoryDialog } from "#/components/delete-category-dialog";
+import { Notice, Page, PageHeader } from "#/components/page";
 import { Button } from "#/components/ui/button";
 import {
 	useCategories,
@@ -26,11 +27,27 @@ import {
 } from "#/hooks/use-categories";
 import { ApiError } from "#/lib/api-client";
 import { formatCurrency } from "#/lib/format";
+import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
 
 export const Route = createFileRoute("/categories")({
 	component: CategoriesPage,
 });
+
+function CategoryTypeTag({ type }: { type: CategoryType }) {
+	const income = type === CategoryType.Income;
+	return (
+		<span
+			className={cn(
+				"inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
+				income ? "bg-income/10 text-income" : "bg-expense/10 text-expense",
+			)}
+		>
+			<span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+			{income ? m.category_type_income() : m.category_type_expense()}
+		</span>
+	);
+}
 
 function createColumns(
 	openEditDialog: (category: Category) => void,
@@ -67,9 +84,7 @@ function createColumns(
 			maxSize: 180,
 			cell: (info) => (
 				<DataTableCell style={{ width: info.column.getSize() }}>
-					{info.getValue() === CategoryType.Income
-						? m.category_type_income()
-						: m.category_type_expense()}
+					<CategoryTypeTag type={info.getValue() as CategoryType} />
 				</DataTableCell>
 			),
 		},
@@ -216,19 +231,17 @@ function CategoriesPage() {
 	);
 
 	return (
-		<div className="mx-auto max-w-4xl p-8">
-			<div className="flex items-start justify-between gap-4">
-				<div>
-					<h1 className="text-2xl font-semibold">{m.categories_title()}</h1>
-					<p className="mt-1 text-sm text-muted-foreground">
-						{m.categories_subtitle()}
-					</p>
-				</div>
-				<Button onClick={openCreateDialog}>
-					<Plus />
-					{m.categories_add()}
-				</Button>
-			</div>
+		<Page width="medium">
+			<PageHeader
+				title={m.categories_title()}
+				description={m.categories_subtitle()}
+				actions={
+					<Button onClick={openCreateDialog} className="rounded-full">
+						<Plus />
+						{m.categories_add()}
+					</Button>
+				}
+			/>
 
 			{categories && categories.length > 0 && (
 				<CategoriesStatsCard
@@ -240,21 +253,17 @@ function CategoriesPage() {
 				/>
 			)}
 
-			<div className="mt-8 rounded-md border">
+			<div className="mt-10">
 				{isLoading ? (
-					<p className="p-6 text-center text-muted-foreground">
-						{m.categories_loading()}
-					</p>
+					<Notice>{m.categories_loading()}</Notice>
 				) : isError ? (
-					<p className="p-6 text-center text-destructive">
-						{m.categories_error()}
-					</p>
+					<Notice tone="error">{m.categories_error()}</Notice>
 				) : table.getRowModel().rows.length > 0 ? (
-					<DataTable table={table} />
+					<div className="overflow-hidden rounded-2xl border bg-card">
+						<DataTable table={table} />
+					</div>
 				) : (
-					<p className="p-6 text-center text-muted-foreground">
-						{m.categories_empty()}
-					</p>
+					<Notice>{m.categories_empty()}</Notice>
 				)}
 			</div>
 
@@ -275,6 +284,6 @@ function CategoriesPage() {
 				onConfirm={handleDelete}
 				isDeleting={deleteCategory.isPending}
 			/>
-		</div>
+		</Page>
 	);
 }

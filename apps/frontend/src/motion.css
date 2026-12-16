@@ -1,0 +1,202 @@
+/*
+ * Motion. Everything here answers something the person did (changing page,
+ * stepping a month, unlocking) except the one-time fill of the budget bars.
+ * Each animation is opted in under `prefers-reduced-motion: no-preference`,
+ * so with reduced motion every element simply shows its final state.
+ */
+
+/* ---------------------------------------------------------------- tokens */
+
+:root {
+	--ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+	--ease-in-soft: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+/* --------------------------------------------- route & period transitions */
+
+/* Names are only assigned while a typed transition runs, so the content
+ * containers are ordinary elements the rest of the time. */
+html:active-view-transition-type(page) [data-page] {
+	view-transition-name: page-content;
+}
+
+html:active-view-transition-type(period-next, period-prev) [data-period-body] {
+	view-transition-name: period-body;
+}
+
+/* The green marker beside the active navigation item glides to the next one. */
+.nav-indicator {
+	view-transition-name: nav-indicator;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	::view-transition-group(root) {
+		animation-duration: 180ms;
+	}
+
+	::view-transition-group(nav-indicator) {
+		animation-duration: 420ms;
+		animation-timing-function: var(--ease-out-soft);
+	}
+
+	::view-transition-old(page-content) {
+		animation: 140ms var(--ease-in-soft) both vt-fade-out;
+	}
+
+	::view-transition-new(page-content) {
+		animation: 380ms var(--ease-out-soft) 60ms both vt-rise-in;
+	}
+
+	::view-transition-old(period-body) {
+		animation: 200ms var(--ease-in-soft) both vt-slide-out;
+	}
+
+	::view-transition-new(period-body) {
+		animation: 420ms var(--ease-out-soft) 40ms both vt-slide-in;
+	}
+
+	/* A newer period comes in from the right, an older one from the left. */
+	html:active-view-transition-type(period-next) {
+		--slide-from: 32px;
+		--slide-to: -32px;
+	}
+
+	html:active-view-transition-type(period-prev) {
+		--slide-from: -32px;
+		--slide-to: 32px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none;
+	}
+}
+
+@keyframes vt-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes vt-rise-in {
+	from {
+		opacity: 0;
+		translate: 0 10px;
+	}
+}
+
+@keyframes vt-slide-out {
+	to {
+		opacity: 0;
+		translate: var(--slide-to, 0) 0;
+	}
+}
+
+@keyframes vt-slide-in {
+	from {
+		opacity: 0;
+		translate: var(--slide-from, 0) 0;
+	}
+}
+
+/* ------------------------------------------------------- budget envelopes */
+
+/* Bars grow from their start edge one after another; `--i` is the row index. */
+@media (prefers-reduced-motion: no-preference) {
+	.bar-grow {
+		transform-origin: left center;
+		animation: bar-grow 900ms var(--ease-out-soft) both;
+		animation-delay: calc(min(var(--i, 0), 14) * 55ms + 120ms);
+	}
+
+	.bar-grow:dir(rtl) {
+		transform-origin: right center;
+	}
+
+	/* The over-limit stub appears once its bar has filled. */
+	.bar-pop {
+		animation: bar-pop 420ms var(--ease-out-soft) both;
+		animation-delay: calc(min(var(--i, 0), 14) * 55ms + 820ms);
+	}
+}
+
+@keyframes bar-grow {
+	from {
+		scale: 0 1;
+	}
+}
+
+@keyframes bar-pop {
+	from {
+		opacity: 0;
+		scale: 0.4 1;
+	}
+}
+
+/* ------------------------------------------------------------ brand mark */
+
+@media (prefers-reduced-motion: no-preference) {
+	.brand-mark-animated rect[data-bar] {
+		transform-box: fill-box;
+		transform-origin: bottom;
+		animation: brand-bar 760ms var(--ease-out-soft) both;
+	}
+
+	.brand-mark-animated rect[data-bar="1"] {
+		animation-delay: 120ms;
+	}
+
+	.brand-mark-animated rect[data-bar="2"] {
+		animation-delay: 220ms;
+	}
+
+	.brand-mark-animated rect[data-bar="3"] {
+		animation-delay: 320ms;
+	}
+
+	/* Content that settles in after the mark on the unlock screen. */
+	.settle-in {
+		animation: settle-in 620ms var(--ease-out-soft) both;
+		animation-delay: calc(var(--i, 0) * 80ms + 360ms);
+	}
+}
+
+@keyframes brand-bar {
+	from {
+		scale: 1 0;
+	}
+}
+
+@keyframes settle-in {
+	from {
+		opacity: 0;
+		translate: 0 12px;
+	}
+}
+
+/* --------------------------------------------------------- small feedback */
+
+@media (prefers-reduced-motion: no-preference) {
+	/* A wrong password nudges the field sideways, like a refused key. */
+	.shake {
+		animation: shake 380ms var(--ease-out-soft);
+	}
+}
+
+@keyframes shake {
+	20% {
+		translate: -6px 0;
+	}
+	40% {
+		translate: 5px 0;
+	}
+	60% {
+		translate: -3px 0;
+	}
+	80% {
+		translate: 2px 0;
+	}
+}

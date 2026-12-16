@@ -13,19 +13,14 @@ import {
 	dataTableFeatures,
 } from "#/components/data-table";
 import { DeleteTransactionDialog } from "#/components/delete-transaction-dialog";
+import { Notice, Page, PageHeader, PeriodBody } from "#/components/page";
+import { PeriodStepper } from "#/components/period-stepper";
 import { TransactionCategoryCell } from "#/components/transaction-category-cell";
 import {
 	TransactionFormDialog,
 	type TransactionFormValues,
 } from "#/components/transaction-form-dialog";
 import { Button } from "#/components/ui/button";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "#/components/ui/select";
 import { Switch } from "#/components/ui/switch";
 import {
 	useAvailableMonths,
@@ -36,12 +31,8 @@ import {
 } from "#/hooks/use-transactions";
 import { ApiError } from "#/lib/api-client";
 import { formatCurrency } from "#/lib/format";
+import { currentMonth, formatMonthLabel } from "#/lib/periods";
 import { m } from "#/paraglide/messages";
-
-function currentMonth(): string {
-	const now = new Date();
-	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
 
 const searchSchema = z.object({
 	month: z.string().optional(),
@@ -56,15 +47,6 @@ export const Route = createFileRoute("/transactions")({
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
 	dateStyle: "medium",
 });
-
-function formatMonthLabel(month: string): string {
-	const [year, monthNumber] = month.split("-").map(Number);
-	const date = new Date(year, monthNumber - 1, 1);
-	return new Intl.DateTimeFormat(undefined, {
-		month: "long",
-		year: "numeric",
-	}).format(date);
-}
 
 function createColumns(
 	openEditDialog: (transaction: Transaction) => void,
@@ -82,7 +64,7 @@ function createColumns(
 					{m.transaction_date()}
 				</DataTableHead>
 			),
-			size: 200,
+			size: 130,
 			cell: (info) => (
 				<DataTableCell>
 					{dateFormatter.format(new Date(info.getValue() as string))}
@@ -97,20 +79,22 @@ function createColumns(
 			cell: (info) => {
 				const transaction = info.row.original;
 				return (
-					<DataTableCell className="flex items-center gap-2">
-						<span>{info.getValue() as string}</span>
-						{transaction.isYearly && (
-							<span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-								{m.transactions_yearly_badge()}
-							</span>
-						)}
+					<DataTableCell>
+						<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+							<span>{info.getValue() as string}</span>
+							{transaction.isYearly && (
+								<span className="shrink-0 rounded-full bg-net/10 px-2 py-0.5 text-xs font-medium text-net">
+									{m.transactions_yearly_badge()}
+								</span>
+							)}
+						</span>
 					</DataTableCell>
 				);
 			},
 		},
 		{
 			accessorKey: "category",
-			size: 200,
+			size: 190,
 			header: (ctx) => (
 				<DataTableHead
 					style={{
@@ -128,7 +112,7 @@ function createColumns(
 		},
 		{
 			accessorKey: "amount",
-			size: 100,
+			size: 130,
 			header: (ctx) => (
 				<DataTableHead
 					className="text-right"
@@ -138,13 +122,14 @@ function createColumns(
 				</DataTableHead>
 			),
 			cell: (info) => (
-				<DataTableCell className="text-right">
+				<DataTableCell className="text-right font-medium whitespace-nowrap">
 					{formatCurrency(info.getValue() as number)}
 				</DataTableCell>
 			),
 		},
 		{
 			id: "actions",
+			size: 96,
 			header: (ctx) => (
 				<DataTableHead
 					style={{ width: ctx.column.getSize() }}
@@ -156,7 +141,7 @@ function createColumns(
 			cell: ({ row }) => {
 				const transaction = row.original as Transaction;
 				return (
-					<DataTableCell className="text-right">
+					<DataTableCell className="text-right whitespace-nowrap">
 						<Button
 							variant="ghost"
 							size="icon"
@@ -198,6 +183,14 @@ function TransactionsPage() {
 
 	const { data: months } = useAvailableMonths();
 	const { data: transactions, isLoading, isError } = useTransactions(month);
+
+	const uncategorizedCount = useMemo(
+		() =>
+			(transactions ?? []).filter(
+				(transaction) => transaction.category === null,
+			).length,
+		[transactions],
+	);
 
 	const filteredTransactions = useMemo(() => {
 		if (!transactions) return [];
@@ -297,74 +290,67 @@ function TransactionsPage() {
 	const monthOptions = months && months.length > 0 ? months : [month];
 
 	return (
-		<div className="w-full p-8">
-			<div className="flex items-start justify-between gap-4">
-				<div>
-					<h1 className="text-2xl font-semibold">{m.transactions_title()}</h1>
-					<p className="mt-1 text-sm text-muted-foreground">
-						{m.transactions_subtitle()}
-					</p>
-				</div>
-				<Button onClick={openCreateDialog}>
-					<Plus />
-					{m.transactions_add()}
-				</Button>
-			</div>
+		<Page>
+			<PageHeader
+				title={m.transactions_title()}
+				description={m.transactions_subtitle()}
+				actions={
+					<>
+						<PeriodStepper
+							value={month}
+							options={monthOptions}
+							format={formatMonthLabel}
+							onChange={setMonth}
+							label={m.transactions_month()}
+						/>
+						<Button onClick={openCreateDialog} className="rounded-full">
+							<Plus />
+							{m.transactions_add()}
+						</Button>
+					</>
+				}
+			/>
 
-			<div className="mt-6 flex items-center gap-4">
-				<div className="flex items-center gap-2">
-					<span className="text-sm font-medium">{m.transactions_month()}</span>
-					<Select value={month} onValueChange={setMonth}>
-						<SelectTrigger className="w-56">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{monthOptions.map((value) => (
-								<SelectItem key={value} value={value}>
-									{formatMonthLabel(value)}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
+			<div className="mb-4 flex items-center justify-between gap-4">
 				<label
 					htmlFor={switchId}
-					className="flex cursor-pointer items-center gap-2 text-sm font-medium"
+					className="flex cursor-pointer items-center gap-2.5 text-sm font-medium"
 				>
 					<Switch
 						id={switchId}
 						checked={uncategorized ?? false}
 						onCheckedChange={setShowUncategorized}
-						aria-label={m.transactions_show_uncategorized()}
 					/>
 					{m.transactions_show_uncategorized()}
+					{uncategorizedCount > 0 && (
+						<span className="rounded-full bg-expense/12 px-2 py-0.5 text-xs font-semibold text-expense tabular-nums">
+							{uncategorizedCount}
+						</span>
+					)}
 				</label>
 			</div>
 
-			<div className="mt-8 w-full rounded-md border">
+			<PeriodBody key={month}>
 				{isLoading ? (
-					<p className="p-6 text-center text-muted-foreground">
-						{m.transactions_loading()}
-					</p>
+					<Notice>{m.transactions_loading()}</Notice>
 				) : isError ? (
-					<p className="p-6 text-center text-destructive">
-						{m.transactions_error()}
-					</p>
+					<Notice tone="error">{m.transactions_error()}</Notice>
 				) : table.getRowModel().rows.length > 0 ? (
-					<DataTable
-						table={table}
-						rowClassName={(transaction) =>
-							transaction.category === null
-								? "bg-red-50 hover:bg-red-100/70 dark:bg-red-950/30 dark:hover:bg-red-950/50"
-								: undefined
-						}
-					/>
+					<div className="overflow-hidden rounded-2xl border bg-card">
+						<DataTable
+							table={table}
+							className="min-w-[46rem]"
+							rowClassName={(transaction) =>
+								transaction.category === null
+									? "bg-expense/[0.07] shadow-[inset_3px_0_0_var(--expense)] hover:bg-expense/[0.11]"
+									: undefined
+							}
+						/>
+					</div>
 				) : (
-					<p className="p-6 text-center text-muted-foreground">
-						{emptyMessage}
-					</p>
+					<Notice>{emptyMessage}</Notice>
 				)}
-			</div>
+			</PeriodBody>
 
 			<TransactionFormDialog
 				open={formOpen}
@@ -383,6 +369,6 @@ function TransactionsPage() {
 				onConfirm={handleDelete}
 				isDeleting={deleteTransaction.isPending}
 			/>
-		</div>
+		</Page>
 	);
 }

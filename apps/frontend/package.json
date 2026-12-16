@@ -21,6 +21,9 @@
   },
   "dependencies": {
     "@faker-js/faker": "^10.3.0",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/doto": "^5.3.1",
+    "@fontsource-variable/figtree": "^5.3.1",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/match-sorter-utils": "latest",
     "@tanstack/react-devtools": "latest",

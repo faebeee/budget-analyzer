@@ -14,6 +14,7 @@ use crate::models::{
     UpdateCategoryInput, UpdateTransactionInput,
 };
 use crate::pg_import::{self, PostgresConfig, PostgresImportResult};
+use crate::settings::{self, Settings, UpdateSettingsInput};
 use crate::transactions;
 use crate::vault::{self, DatabaseStatus, OpenDatabase, RecentFile, UnlockInput, Vault};
 
@@ -311,4 +312,18 @@ pub fn import_persist(
     config: ImportConfig,
 ) -> AppResult<PersistResult> {
     vault.with_conn(|c| csv_import::persist(c, &content, &config))
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+#[tauri::command(async)]
+pub fn get_settings(vault: State<Vault>) -> AppResult<Settings> {
+    vault.with_conn(|c| settings::get(c))
+}
+
+#[tauri::command(async)]
+pub fn update_settings(vault: State<Vault>, input: UpdateSettingsInput) -> AppResult<Settings> {
+    vault.with_conn(|c| settings::update(c, input))
 }

@@ -7,6 +7,7 @@ mod db;
 mod error;
 mod models;
 mod pg_import;
+mod settings;
 mod transactions;
 mod trigram;
 mod vault;
@@ -50,6 +51,8 @@ pub fn run() {
             commands::yearly_analytics,
             commands::import_preview,
             commands::import_persist,
+            commands::get_settings,
+            commands::update_settings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Budget Analyzer");

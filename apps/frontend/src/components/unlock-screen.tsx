@@ -1,22 +1,16 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { Database, FilePlus2, FolderOpen, KeyRound, X } from "lucide-react";
 import {
-	Database,
-	FilePlus2,
-	FolderOpen,
-	KeyRound,
-	Lock,
-	X,
-} from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+	type CSSProperties,
+	type FormEvent,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
 import type { RecentFile } from "#/api/vault";
+import { BrandMark } from "#/components/brand-mark";
 import { Button } from "#/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "#/components/ui/card";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { Switch } from "#/components/ui/switch";
@@ -126,20 +120,26 @@ export function UnlockScreen() {
 	};
 
 	return (
-		<div className="flex min-h-svh items-center justify-center bg-muted/40 p-6">
-			<Card className="w-full max-w-md">
-				<CardHeader className="text-center">
-					<div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-						<Lock className="size-6" />
+		<div className="grid min-h-svh bg-sidebar lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+			<BrandPanel />
+			<main className="flex items-center justify-center bg-background p-6 sm:p-10 lg:my-3 lg:mr-3 lg:rounded-[1.75rem] lg:shadow-sm">
+				<div className="w-full max-w-sm">
+					<div className="mb-8 flex items-center gap-3 lg:hidden">
+						<BrandMark animated className="size-9" />
+						<span className="font-display text-lg font-semibold tracking-[-0.02em]">
+							Budget Analyzer
+						</span>
 					</div>
-					<CardTitle className="text-xl">Budget Analyzer</CardTitle>
-					<CardDescription>
+					<h1 className="font-display text-[2rem] leading-tight font-semibold tracking-[-0.03em]">
+						{mode.kind === "create"
+							? m.vault_heading_create()
+							: m.vault_heading_open()}
+					</h1>
+					<p className="mt-2 mb-8 text-sm text-muted-foreground">
 						{mode.kind === "create"
 							? m.vault_create_subtitle()
 							: m.vault_unlock_subtitle()}
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
+					</p>
 					{mode.kind === "choose" && (
 						<ChooseFile
 							recentFiles={recentFiles ?? []}
@@ -167,9 +167,60 @@ export function UnlockScreen() {
 							onBack={back}
 						/>
 					)}
-				</CardContent>
-			</Card>
+				</div>
+			</main>
 		</div>
+	);
+}
+
+/** Decorative budget bars on the brand side, echoing the monthly view. */
+const BRAND_BARS = [
+	{ width: 74, color: "var(--primary)" },
+	{ width: 48, color: "var(--primary)" },
+	{ width: 91, color: "var(--caution)" },
+	{ width: 33, color: "var(--primary)" },
+];
+
+function BrandPanel() {
+	return (
+		<aside className="hidden flex-col justify-between p-12 lg:flex">
+			<div className="flex items-center gap-3">
+				<BrandMark animated className="size-10" />
+				<span className="font-display text-xl font-semibold tracking-[-0.02em]">
+					Budget Analyzer
+				</span>
+			</div>
+			<div>
+				<p
+					className="settle-in max-w-[13ch] font-display text-[3.5rem] leading-[1] font-semibold tracking-[-0.045em]"
+					style={{ "--i": 0 } as CSSProperties}
+				>
+					{m.vault_headline()}
+				</p>
+				<p
+					className="settle-in mt-5 max-w-[40ch] text-[0.9375rem] leading-relaxed text-muted-foreground"
+					style={{ "--i": 1 } as CSSProperties}
+				>
+					{m.vault_tagline()}
+				</p>
+			</div>
+			<div aria-hidden="true" className="grid max-w-md gap-3.5">
+				{BRAND_BARS.map((bar, index) => (
+					<span key={bar.width} className="block h-2.5 rounded-full bg-track">
+						<span
+							className="bar-grow block h-full rounded-full"
+							style={
+								{
+									width: `${bar.width}%`,
+									background: bar.color,
+									"--i": index + 6,
+								} as CSSProperties
+							}
+						/>
+					</span>
+				))}
+			</div>
+		</aside>
 	);
 }
 
@@ -194,15 +245,17 @@ function ChooseFile({
 		<div className="space-y-4">
 			{recentFiles.length > 0 && (
 				<div className="space-y-2">
-					<p className="text-sm font-medium">{m.vault_recent_files()}</p>
-					<ul className="divide-y rounded-md border">
+					<p className="text-sm font-medium text-muted-foreground">
+						{m.vault_recent_files()}
+					</p>
+					<ul className="divide-y overflow-hidden rounded-2xl border bg-card">
 						{recentFiles.map((file) => (
 							<li key={file.path} className="flex items-center gap-2 pr-2">
 								<button
 									type="button"
 									disabled={!file.exists || busy}
 									onClick={() => onSelect(file)}
-									className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50"
+									className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
 									title={file.path}
 								>
 									<Database className="size-4 shrink-0 text-muted-foreground" />
@@ -238,11 +291,11 @@ function ChooseFile({
 			)}
 			{error && <p className="text-sm text-destructive">{error}</p>}
 			<div className="grid gap-2">
-				<Button variant="outline" onClick={onBrowse} disabled={busy}>
+				<Button variant="outline" size="lg" onClick={onBrowse} disabled={busy}>
 					<FolderOpen />
 					{m.vault_open_file()}
 				</Button>
-				<Button onClick={onCreate} disabled={busy}>
+				<Button size="lg" onClick={onCreate} disabled={busy}>
 					<FilePlus2 />
 					{m.vault_create_file()}
 				</Button>
@@ -253,7 +306,7 @@ function ChooseFile({
 
 function FileBadge({ name, path }: { name: string; path: string }) {
 	return (
-		<div className="flex items-center gap-3 rounded-md border bg-muted/40 px-3 py-2">
+		<div className="flex items-center gap-3 rounded-2xl border bg-muted/50 px-4 py-3">
 			<Database className="size-4 shrink-0 text-muted-foreground" />
 			<div className="min-w-0">
 				<p className="truncate text-sm font-medium">{name}</p>
@@ -302,6 +355,7 @@ function UnlockForm({
 	const [password, setPassword] = useState("");
 	const [remember, setRemember] = useState(false);
 	const [error, setError] = useState(initialError);
+	const fieldRef = useRef<HTMLDivElement>(null);
 
 	const submit = async (event: FormEvent) => {
 		event.preventDefault();
@@ -310,13 +364,20 @@ function UnlockForm({
 			await openDatabase.mutateAsync({ path, password, remember });
 		} catch (err) {
 			setError(errorMessage(err));
+			// Restart the refusal nudge, even on repeated failures.
+			const field = fieldRef.current;
+			if (field) {
+				field.classList.remove("shake");
+				void field.offsetWidth;
+				field.classList.add("shake");
+			}
 		}
 	};
 
 	return (
 		<form onSubmit={submit} className="space-y-4">
 			<FileBadge name={name} path={path} />
-			<div className="grid gap-2">
+			<div ref={fieldRef} className="grid gap-2">
 				<Label htmlFor={passwordId}>{m.vault_password()}</Label>
 				<Input
 					id={passwordId}
@@ -334,7 +395,11 @@ function UnlockForm({
 				<Button type="button" variant="ghost" onClick={onBack}>
 					{m.vault_back()}
 				</Button>
-				<Button type="submit" disabled={!password || openDatabase.isPending}>
+				<Button
+					type="submit"
+					className="min-w-28"
+					disabled={!password || openDatabase.isPending}
+				>
 					{m.vault_unlock()}
 				</Button>
 			</div>

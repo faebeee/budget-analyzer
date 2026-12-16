@@ -2,88 +2,103 @@
 @plugin '@tailwindcss/typography';
 
 @import 'tw-animate-css';
+@import '@fontsource-variable/doto';
+@import '@fontsource-variable/figtree/wght.css';
+@import '@fontsource-variable/bricolage-grotesque/standard.css';
+@import './motion.css';
+@import './themes.css';
 
 @custom-variant dark (&:is(.dark *));
 
+/* Ledger: banknote paper around a white working sheet, ink text, ledger
+ * green for money in and primary actions, red only for money out. */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --ui-face: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --display-face: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --background: oklch(0.995 0.002 150);
+  --foreground: oklch(0.225 0.015 160);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.225 0.015 160);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.145 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.145 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.145 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --radius: 0.5rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.145 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.145 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  --income: oklch(0.595 0.182 163.223);
-  --expense: oklch(0.577 0.245 27.325);
-  --net: oklch(0.546 0.245 262.881);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --popover-foreground: oklch(0.225 0.015 160);
+  --primary: oklch(0.5 0.1 170);
+  --primary-foreground: oklch(0.99 0.005 160);
+  --secondary: oklch(0.955 0.006 150);
+  --secondary-foreground: oklch(0.225 0.015 160);
+  --muted: oklch(0.955 0.006 150);
+  --muted-foreground: oklch(0.5 0.014 160);
+  --accent: oklch(0.945 0.012 165);
+  --accent-foreground: oklch(0.225 0.015 160);
+  --destructive: oklch(0.56 0.2 28);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.915 0.008 150);
+  --input: oklch(0.88 0.01 150);
+  --ring: oklch(0.6 0.1 170);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.955 0.007 150);
+  --sidebar-foreground: oklch(0.3 0.015 160);
+  --sidebar-primary: oklch(0.5 0.1 170);
+  --sidebar-primary-foreground: oklch(0.99 0.005 160);
+  --sidebar-accent: oklch(0.915 0.012 155);
+  --sidebar-accent-foreground: oklch(0.2 0.015 160);
+  --sidebar-border: oklch(0.9 0.008 150);
+  --sidebar-ring: oklch(0.6 0.1 170);
+  --income: oklch(0.52 0.12 162);
+  --expense: oklch(0.58 0.19 32);
+  --net: oklch(0.5 0.17 265);
+  --caution: oklch(0.72 0.15 70);
+  --track: oklch(0.94 0.008 150);
+  --chart-1: oklch(0.55 0.11 170);
+  --chart-2: oklch(0.55 0.16 265);
+  --chart-3: oklch(0.74 0.15 72);
+  --chart-4: oklch(0.55 0.15 330);
+  --chart-5: oklch(0.66 0.16 35);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.145 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.269 0 0);
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.985 0 0);
-  --sidebar-primary-foreground: oklch(0.145 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
-  --income: oklch(0.765 0.177 163.223);
-  --expense: oklch(0.704 0.191 22.216);
-  --net: oklch(0.707 0.165 254.624);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  --background: oklch(0.2 0.009 160);
+  --foreground: oklch(0.94 0.006 160);
+  --card: oklch(0.225 0.01 160);
+  --card-foreground: oklch(0.94 0.006 160);
+  --popover: oklch(0.235 0.01 160);
+  --popover-foreground: oklch(0.94 0.006 160);
+  --primary: oklch(0.76 0.13 168);
+  --primary-foreground: oklch(0.2 0.03 165);
+  --secondary: oklch(0.26 0.01 160);
+  --secondary-foreground: oklch(0.94 0.006 160);
+  --muted: oklch(0.26 0.01 160);
+  --muted-foreground: oklch(0.7 0.012 160);
+  --accent: oklch(0.28 0.016 165);
+  --accent-foreground: oklch(0.94 0.006 160);
+  --destructive: oklch(0.64 0.2 28);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.29 0.01 160);
+  --input: oklch(0.34 0.012 160);
+  --ring: oklch(0.7 0.12 168);
+  --sidebar: oklch(0.165 0.008 160);
+  --sidebar-foreground: oklch(0.82 0.01 160);
+  --sidebar-primary: oklch(0.76 0.13 168);
+  --sidebar-primary-foreground: oklch(0.2 0.03 165);
+  --sidebar-accent: oklch(0.24 0.012 160);
+  --sidebar-accent-foreground: oklch(0.96 0.006 160);
+  --sidebar-border: oklch(0.25 0.01 160);
+  --sidebar-ring: oklch(0.7 0.12 168);
+  --income: oklch(0.77 0.14 163);
+  --expense: oklch(0.71 0.17 33);
+  --net: oklch(0.74 0.12 265);
+  --caution: oklch(0.81 0.14 78);
+  --track: oklch(0.27 0.01 160);
+  --chart-1: oklch(0.74 0.12 168);
+  --chart-2: oklch(0.72 0.13 265);
+  --chart-3: oklch(0.82 0.14 78);
+  --chart-4: oklch(0.72 0.14 330);
+  --chart-5: oklch(0.74 0.14 35);
 }
 
+
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--ui-face);
+  --font-display: var(--display-face);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -118,6 +133,8 @@
   --color-income: var(--income);
   --color-expense: var(--expense);
   --color-net: var(--net);
+  --color-caution: var(--caution);
+  --color-track: var(--track);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -161,5 +178,15 @@ pre code {
   body {
     background-color: var(--background);
     color: var(--foreground);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* Money lines up in columns everywhere. */
+  td,
+  [data-slot="table-cell"] {
+    font-variant-numeric: tabular-nums;
   }
 }

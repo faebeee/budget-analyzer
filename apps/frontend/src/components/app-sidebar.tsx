@@ -5,9 +5,12 @@ import {
 	CalendarRange,
 	Database,
 	Lock,
+	type LucideIcon,
+	Settings,
 	Shapes,
 	Upload,
 } from "lucide-react";
+import { BrandMark } from "#/components/brand-mark";
 import {
 	Sidebar,
 	SidebarContent,
@@ -21,38 +24,85 @@ import {
 	SidebarMenuItem,
 } from "#/components/ui/sidebar";
 import { useCloseDatabase } from "#/hooks/use-vault";
+import { currentMonth, currentYear } from "#/lib/periods";
 import { m } from "#/paraglide/messages";
 
-const navItems = [
+type NavTarget =
+	| "/analytics/monthly"
+	| "/analytics/yearly"
+	| "/transactions"
+	| "/categories"
+	| "/import"
+	| "/settings"
+	| "/database";
+
+interface NavEntry {
+	title: () => string;
+	to: NavTarget;
+	icon: LucideIcon;
+	/** The period a page shows, passed up front so the page does not have to
+	 * redirect to add it (which would interrupt the page transition). */
+	search?: () => Record<string, string>;
+}
+
+const analyticsItems: NavEntry[] = [
 	{
-		title: m.nav_transactions(),
-		to: "/transactions" as const,
-		icon: ArrowLeftRight,
+		title: m.nav_analytics_monthly,
+		to: "/analytics/monthly",
+		icon: BarChart3,
+		search: () => ({ month: currentMonth() }),
 	},
 	{
-		title: m.nav_categories(),
-		to: "/categories" as const,
-		icon: Shapes,
-	},
-	{
-		title: m.nav_import(),
-		to: "/import" as const,
-		icon: Upload,
+		title: m.nav_analytics_yearly,
+		to: "/analytics/yearly",
+		icon: CalendarRange,
+		search: () => ({ year: currentYear() }),
 	},
 ];
 
-const analyticsItems = [
+const manageItems: NavEntry[] = [
 	{
-		title: m.nav_analytics_monthly(),
-		to: "/analytics/monthly" as const,
-		icon: BarChart3,
+		title: m.nav_transactions,
+		to: "/transactions",
+		icon: ArrowLeftRight,
+		search: () => ({ month: currentMonth() }),
 	},
-	{
-		title: m.nav_analytics_yearly(),
-		to: "/analytics/yearly" as const,
-		icon: CalendarRange,
-	},
+	{ title: m.nav_categories, to: "/categories", icon: Shapes },
+	{ title: m.nav_import, to: "/import", icon: Upload },
 ];
+
+const footerItems: NavEntry[] = [
+	{ title: m.nav_settings, to: "/settings", icon: Settings },
+	{ title: m.nav_database, to: "/database", icon: Database },
+];
+
+function NavItem({ item, pathname }: { item: NavEntry; pathname: string }) {
+	const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`);
+	const title = item.title();
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton
+				asChild
+				isActive={isActive}
+				tooltip={title}
+				className="relative"
+			>
+				<Link to={item.to} search={item.search?.() as never}>
+					{/* Only the active item renders the marker, so it glides from
+					    the old item to the new one on navigation. */}
+					{isActive && (
+						<span
+							aria-hidden="true"
+							className="nav-indicator absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-full bg-sidebar-primary"
+						/>
+					)}
+					<item.icon />
+					<span>{title}</span>
+				</Link>
+			</SidebarMenuButton>
+		</SidebarMenuItem>
+	);
+}
 
 export function AppSidebar() {
 	const pathname = useRouterState({
@@ -61,61 +111,32 @@ export function AppSidebar() {
 	const closeDatabase = useCloseDatabase();
 
 	return (
-		<Sidebar collapsible="icon">
+		<Sidebar variant="inset" collapsible="icon">
 			<SidebarHeader>
-				<div className="flex items-center gap-2 px-2 py-1.5">
-					<span className="flex size-7 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
-						B
-					</span>
-					<span className="text-sm font-semibold group-data-[collapsible=icon]:hidden">
+				<div className="flex items-center gap-2.5 px-1.5 pt-1.5 pb-2">
+					<BrandMark className="size-7" />
+					<span className="font-display text-[1.0625rem] font-semibold tracking-[-0.02em] group-data-[collapsible=icon]:hidden">
 						Budget Analyzer
 					</span>
 				</div>
 			</SidebarHeader>
 			<SidebarContent>
 				<SidebarGroup>
-					<SidebarGroupLabel>Navigation</SidebarGroupLabel>
+					<SidebarGroupLabel>{m.nav_group_analytics()}</SidebarGroupLabel>
 					<SidebarGroupContent>
 						<SidebarMenu>
-							{navItems.map((item) => (
-								<SidebarMenuItem key={item.to}>
-									<SidebarMenuButton
-										asChild
-										isActive={
-											pathname === item.to || pathname.startsWith(`${item.to}/`)
-										}
-										tooltip={item.title}
-									>
-										<Link to={item.to}>
-											<item.icon />
-											<span>{item.title}</span>
-										</Link>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
+							{analyticsItems.map((item) => (
+								<NavItem key={item.to} item={item} pathname={pathname} />
 							))}
 						</SidebarMenu>
 					</SidebarGroupContent>
 				</SidebarGroup>
-
 				<SidebarGroup>
-					<SidebarGroupLabel>Analytics</SidebarGroupLabel>
+					<SidebarGroupLabel>{m.nav_group_manage()}</SidebarGroupLabel>
 					<SidebarGroupContent>
 						<SidebarMenu>
-							{analyticsItems.map((item) => (
-								<SidebarMenuItem key={item.to}>
-									<SidebarMenuButton
-										asChild
-										isActive={
-											pathname === item.to || pathname.startsWith(`${item.to}/`)
-										}
-										tooltip={item.title}
-									>
-										<Link to={item.to}>
-											<item.icon />
-											<span>{item.title}</span>
-										</Link>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
+							{manageItems.map((item) => (
+								<NavItem key={item.to} item={item} pathname={pathname} />
 							))}
 						</SidebarMenu>
 					</SidebarGroupContent>
@@ -123,18 +144,9 @@ export function AppSidebar() {
 			</SidebarContent>
 			<SidebarFooter>
 				<SidebarMenu>
-					<SidebarMenuItem>
-						<SidebarMenuButton
-							asChild
-							isActive={pathname === "/settings"}
-							tooltip={m.nav_settings()}
-						>
-							<Link to="/settings">
-								<Database />
-								<span>{m.nav_settings()}</span>
-							</Link>
-						</SidebarMenuButton>
-					</SidebarMenuItem>
+					{footerItems.map((item) => (
+						<NavItem key={item.to} item={item} pathname={pathname} />
+					))}
 					<SidebarMenuItem>
 						<SidebarMenuButton
 							tooltip={m.vault_lock()}

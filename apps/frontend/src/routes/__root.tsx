@@ -11,7 +11,9 @@ import {
 } from "#/components/ui/sidebar";
 import { Toaster } from "#/components/ui/sonner";
 import { UnlockScreen } from "#/components/unlock-screen";
+import { useSettings } from "#/hooks/use-settings";
 import { useDatabaseStatus } from "#/hooks/use-vault";
+import { setCurrencyLabel } from "#/lib/format";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 
 interface MyRouterContext {
@@ -22,6 +24,18 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 	component: RootComponent,
 });
 
+/**
+ * Applies display settings before any page renders. Pages are re-mounted when
+ * the currency changes so every formatted amount picks up the new label.
+ */
+function SettingsGate() {
+	const { data: settings, isPending } = useSettings();
+	if (isPending) return null;
+	const currency = settings?.currency ?? "";
+	setCurrencyLabel(currency);
+	return <Outlet key={currency} />;
+}
+
 function RootComponent() {
 	const { data: status, isPending } = useDatabaseStatus();
 
@@ -31,11 +45,11 @@ function RootComponent() {
 				<SidebarProvider>
 					<AppSidebar />
 					<SidebarInset>
-						<header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-							<SidebarTrigger />
+						<header className="flex h-12 shrink-0 items-center px-3">
+							<SidebarTrigger className="text-muted-foreground" />
 						</header>
 						<div className="flex-1">
-							<Outlet />
+							<SettingsGate />
 						</div>
 					</SidebarInset>
 				</SidebarProvider>

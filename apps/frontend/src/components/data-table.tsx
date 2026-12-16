@@ -120,7 +120,7 @@ export function DataTableCell({
 }: React.ComponentProps<"td">) {
 	return (
 		<TableCell
-			className={cn("overflow-hidden text-ellipsis", className)}
+			className={cn("whitespace-normal [overflow-wrap:anywhere]", className)}
 			style={style}
 			{...props}
 		/>

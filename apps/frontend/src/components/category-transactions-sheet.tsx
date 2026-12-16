@@ -21,6 +21,7 @@ import {
 } from "#/components/ui/sheet";
 import { useTransactions } from "#/hooks/use-transactions";
 import { formatCurrency } from "#/lib/format";
+import { formatMonthLabel } from "#/lib/periods";
 import { m } from "#/paraglide/messages";
 
 interface CategoryTransactionsSheetProps {
@@ -33,15 +34,6 @@ interface CategoryTransactionsSheetProps {
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
 	dateStyle: "medium",
 });
-
-function formatMonthLabel(month: string): string {
-	const [year, monthNumber] = month.split("-").map(Number);
-	const date = new Date(year, monthNumber - 1, 1);
-	return new Intl.DateTimeFormat(undefined, {
-		month: "long",
-		year: "numeric",
-	}).format(date);
-}
 
 const columns: DataTableColumnDef<Transaction, unknown>[] = [
 	{
@@ -68,7 +60,7 @@ const columns: DataTableColumnDef<Transaction, unknown>[] = [
 		),
 		size: 100,
 		cell: (info) => (
-			<DataTableCell className="text-right">
+			<DataTableCell className="text-right whitespace-nowrap">
 				{formatCurrency(info.getValue() as number)}
 			</DataTableCell>
 		),
@@ -160,18 +152,16 @@ export function CategoryTransactionsSheet({
 												className="flex flex-col gap-1 px-3 py-2 text-sm"
 											>
 												<div className="flex items-center justify-between gap-2">
-													<span className="font-medium">
+													<span className="min-w-0 font-medium [overflow-wrap:anywhere]">
 														{contribution.description}
 													</span>
-													<span className="font-medium">
+													<span className="shrink-0 font-medium whitespace-nowrap">
 														{formatCurrency(contribution.proratedAmount)}
 													</span>
 												</div>
 												<p className="text-xs text-muted-foreground">
 													{m.analytics_yearly_contribution_description({
-														amount: formatCurrency(
-															contribution.originalAmount,
-														),
+														amount: formatCurrency(contribution.originalAmount),
 														date: dateFormatter.format(
 															new Date(contribution.originalDate),
 														),

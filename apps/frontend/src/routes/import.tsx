@@ -11,6 +11,7 @@ import {
 	DataTableHead,
 	dataTableFeatures,
 } from "#/components/data-table";
+import { Page, PageHeader } from "#/components/page";
 import { Button } from "#/components/ui/button";
 import {
 	Card,
@@ -31,6 +32,7 @@ import {
 import { useImportPersist, useImportPreview } from "#/hooks/use-import";
 import { ApiError } from "#/lib/api-client";
 import { formatCurrency } from "#/lib/format";
+import { currentMonth } from "#/lib/periods";
 import { m } from "#/paraglide/messages";
 
 export const Route = createFileRoute("/import")({
@@ -38,11 +40,6 @@ export const Route = createFileRoute("/import")({
 });
 
 type AmountMode = "single" | "creditDebit";
-
-function currentMonth(): string {
-	const now = new Date();
-	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
 
 function buildConfig(
 	delimiter: string,
@@ -121,7 +118,7 @@ const previewColumns: DataTableColumnDef<ParsedTransaction, unknown>[] = [
 		maxSize: 200,
 		cell: (info) => (
 			<DataTableCell
-				className="text-right"
+				className="text-right whitespace-nowrap"
 				style={{ width: info.column.getSize() }}
 			>
 				{formatCurrency(info.getValue() as number)}
@@ -292,13 +289,8 @@ function ImportPage() {
 	});
 
 	return (
-		<div className="mx-auto max-w-4xl p-8">
-			<div>
-				<h1 className="text-2xl font-semibold">{m.import_title()}</h1>
-				<p className="mt-1 text-sm text-muted-foreground">
-					{m.import_subtitle()}
-				</p>
-			</div>
+		<Page width="medium">
+			<PageHeader title={m.import_title()} description={m.import_subtitle()} />
 
 			<Card className="mt-8">
 				<CardHeader>
@@ -514,6 +506,6 @@ function ImportPage() {
 					</CardContent>
 				</Card>
 			)}
-		</div>
+		</Page>
 	);
 }

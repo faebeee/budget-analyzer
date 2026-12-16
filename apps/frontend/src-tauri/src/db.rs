@@ -16,7 +16,8 @@ const APPLICATION_ID: i32 = 0x4255_4447;
 
 /// Schema migrations, applied in order; `PRAGMA user_version` stores how many
 /// have run. Append new entries; never edit existing ones.
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE category (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     name                TEXT    NOT NULL,
@@ -39,7 +40,14 @@ CREATE TABLE "transaction" (
 
 CREATE INDEX idx_transaction_date ON "transaction" (date);
 CREATE INDEX idx_transaction_category ON "transaction" (category_id);
-"#];
+"#,
+    r#"
+CREATE TABLE setting (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"#,
+];
 
 fn is_permission_denied(error: &std::io::Error) -> bool {
     // EACCES maps to PermissionDenied; macOS privacy protection (TCC) on
