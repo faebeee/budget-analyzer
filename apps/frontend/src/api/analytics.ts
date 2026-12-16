@@ -1,5 +1,5 @@
 import type { CategoryType } from "#/api/categories";
-import { apiClient } from "#/lib/api-client";
+import { call } from "#/lib/api-client";
 
 export interface MonthlyAnalyticsCategory {
 	id: number;
@@ -60,19 +60,9 @@ export interface YearlyAnalyticsResponse {
 	totals: YearlyAnalyticsTotals;
 }
 
-const BASE_PATH = "/analytics";
-
 export const analyticsApi = {
 	getMonthly: (month?: string) =>
-		apiClient.get<MonthlyAnalyticsResponse>(
-			month
-				? `${BASE_PATH}/monthly?month=${encodeURIComponent(month)}`
-				: `${BASE_PATH}/monthly`,
-		),
+		call<MonthlyAnalyticsResponse>("monthly_analytics", { month }),
 	getYearly: (year?: string) =>
-		apiClient.get<YearlyAnalyticsResponse>(
-			year
-				? `${BASE_PATH}/yearly?year=${encodeURIComponent(year)}`
-				: `${BASE_PATH}/yearly`,
-		),
+		call<YearlyAnalyticsResponse>("yearly_analytics", { year }),
 };

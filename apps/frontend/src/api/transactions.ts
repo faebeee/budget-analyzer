@@ -1,5 +1,5 @@
 import type { Category } from "#/api/categories";
-import { apiClient } from "#/lib/api-client";
+import { call } from "#/lib/api-client";
 
 export interface Transaction {
 	id: number;
@@ -34,23 +34,16 @@ export interface SuggestedCategory {
 	confidence: number;
 }
 
-const BASE_PATH = "/transactions";
-
 export const transactionsApi = {
-	list: (month?: string) =>
-		apiClient.get<Transaction[]>(
-			month ? `${BASE_PATH}?month=${encodeURIComponent(month)}` : BASE_PATH,
-		),
-	listMonths: () => apiClient.get<string[]>(`${BASE_PATH}/months`),
-	listYears: () => apiClient.get<string[]>(`${BASE_PATH}/years`),
-	get: (id: number) => apiClient.get<Transaction>(`${BASE_PATH}/${id}`),
+	list: (month?: string) => call<Transaction[]>("list_transactions", { month }),
+	listMonths: () => call<string[]>("list_transaction_months"),
+	listYears: () => call<string[]>("list_transaction_years"),
+	get: (id: number) => call<Transaction>("get_transaction", { id }),
 	create: (input: CreateTransactionInput) =>
-		apiClient.post<Transaction>(BASE_PATH, input),
+		call<Transaction>("create_transaction", { input }),
 	update: (id: number, input: UpdateTransactionInput) =>
-		apiClient.patch<Transaction>(`${BASE_PATH}/${id}`, input),
-	remove: (id: number) => apiClient.delete<Transaction>(`${BASE_PATH}/${id}`),
+		call<Transaction>("update_transaction", { id, input }),
+	remove: (id: number) => call<Transaction>("delete_transaction", { id }),
 	suggestedCategory: (id: number) =>
-		apiClient.get<SuggestedCategory | null>(
-			`${BASE_PATH}/${id}/suggested-category`,
-		),
+		call<SuggestedCategory | null>("suggest_category", { id }),
 };

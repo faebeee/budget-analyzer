@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as ImportRouteImport } from './routes/import'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 import { Route as AnalyticsMonthlyRouteImport } from './routes/analytics/monthly'
 import { Route as AnalyticsYearlyRouteImport } from './routes/analytics/yearly'
@@ -29,6 +30,11 @@ const CategoriesRoute = CategoriesRouteImport.update({
 const ImportRoute = ImportRouteImport.update({
   id: '/import',
   path: '/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TransactionsRoute = TransactionsRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
   '/import': typeof ImportRoute
+  '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
   '/import': typeof ImportRoute
+  '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
@@ -68,6 +76,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
   '/import': typeof ImportRoute
+  '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
@@ -78,6 +87,7 @@ export interface FileRouteTypes {
     | '/'
     | '/categories'
     | '/import'
+    | '/settings'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
@@ -86,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/categories'
     | '/import'
+    | '/settings'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
@@ -94,6 +105,7 @@ export interface FileRouteTypes {
     | '/'
     | '/categories'
     | '/import'
+    | '/settings'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
@@ -103,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CategoriesRoute: typeof CategoriesRoute
   ImportRoute: typeof ImportRoute
+  SettingsRoute: typeof SettingsRoute
   TransactionsRoute: typeof TransactionsRoute
   AnalyticsMonthlyRoute: typeof AnalyticsMonthlyRoute
   AnalyticsYearlyRoute: typeof AnalyticsYearlyRoute
@@ -129,6 +142,13 @@ declare module '@tanstack/react-router' {
       path: '/import'
       fullPath: '/import'
       preLoaderRoute: typeof ImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/transactions': {
@@ -159,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CategoriesRoute: CategoriesRoute,
   ImportRoute: ImportRoute,
+  SettingsRoute: SettingsRoute,
   TransactionsRoute: TransactionsRoute,
   AnalyticsMonthlyRoute: AnalyticsMonthlyRoute,
   AnalyticsYearlyRoute: AnalyticsYearlyRoute,
@@ -166,12 +187,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

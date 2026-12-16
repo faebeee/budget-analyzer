@@ -1,4 +1,4 @@
-import { apiClient } from "#/lib/api-client";
+import { call } from "#/lib/api-client";
 
 export const CategoryType = {
 	Expense: "expense",
@@ -24,14 +24,12 @@ export interface CreateCategoryInput {
 
 export type UpdateCategoryInput = Partial<CreateCategoryInput>;
 
-const BASE_PATH = "/categories";
-
 export const categoriesApi = {
-	list: () => apiClient.get<Category[]>(BASE_PATH),
-	get: (id: number) => apiClient.get<Category>(`${BASE_PATH}/${id}`),
+	list: () => call<Category[]>("list_categories"),
+	get: (id: number) => call<Category>("get_category", { id }),
 	create: (input: CreateCategoryInput) =>
-		apiClient.post<Category>(BASE_PATH, input),
+		call<Category>("create_category", { input }),
 	update: (id: number, input: UpdateCategoryInput) =>
-		apiClient.patch<Category>(`${BASE_PATH}/${id}`, input),
-	remove: (id: number) => apiClient.delete<Category>(`${BASE_PATH}/${id}`),
+		call<Category>("update_category", { id, input }),
+	remove: (id: number) => call<Category>("delete_category", { id }),
 };

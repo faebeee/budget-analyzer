@@ -1,0 +1,328 @@
+//! Bank CSV import: parse with a user-provided column mapping, preview, and
+//! persist while skipping duplicates.
+
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::dates::{parse_with_date_fns_format, to_storage};
+use crate::error::{AppError, AppResult};
+use crate::models::to_cents;
+use crate::transactions;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportConfig {
+    pub delimiter: Option<String>,
+    pub header_row_index: Option<usize>,
+    pub date_column: String,
+    pub date_format: Option<String>,
+    pub description_column: String,
+    pub amount_column: Option<String>,
+    pub credit_column: Option<String>,
+    pub debit_column: Option<String>,
+    pub decimal_separator: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ParsedTransaction {
+    /// `yyyy-MM-dd`
+    pub date: String,
+    pub description: String,
+    pub amount: f64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SkippedRow {
+    pub line: u64,
+    pub reason: String,
+    pub raw: Map<String, Value>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    pub transactions: Vec<ParsedTransaction>,
+    pub skipped_rows: Vec<SkippedRow>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersistResult {
+    pub created: usize,
+    pub duplicates: usize,
+    pub skipped_rows: Vec<SkippedRow>,
+}
+
+fn non_empty(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|v| !v.trim().is_empty())
+}
+
+fn validate(config: &ImportConfig) -> AppResult<()> {
+    if config.date_column.trim().is_empty() || config.description_column.trim().is_empty() {
+        return Err(AppError::BadRequest(
+            "dateColumn and descriptionColumn must be provided.".into(),
+        ));
+    }
+    let single = non_empty(&config.amount_column).is_some();
+    let split =
+        non_empty(&config.credit_column).is_some() && non_empty(&config.debit_column).is_some();
+    if !single && !split {
+        return Err(AppError::BadRequest(
+            "Either amountColumn, or both creditColumn and debitColumn, must be provided.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Removes the first `lines` lines without tokenizing them, so non-CSV
+/// preamble rows (account info, export dates, ...) can't break parsing.
+fn skip_preamble(content: &str, lines: usize) -> &str {
+    let mut rest = content;
+    for _ in 0..lines {
+        match rest.find('\n') {
+            Some(i) => rest = &rest[i + 1..],
+            None => return "",
+        }
+    }
+    rest
+}
+
+fn parse_number(raw: Option<&str>, decimal_separator: &str) -> Option<f64> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = if decimal_separator == "." {
+        trimmed.to_string()
+    } else {
+        trimmed.replace('.', "").replacen(decimal_separator, ".", 1)
+    };
+    normalized.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
+    validate(config)?;
+    let delimiter = config
+        .delimiter
+        .as_deref()
+        .filter(|d| !d.is_empty())
+        .unwrap_or(";");
+    let delimiter = match delimiter.as_bytes() {
+        [byte] => *byte,
+        b"\\t" => b'\t',
+        _ => {
+            return Err(AppError::BadRequest(
+                "The delimiter must be a single character.".into(),
+            ))
+        }
+    };
+    let header_row_index = config.header_row_index.unwrap_or(0);
+    let date_format = config
+        .date_format
+        .as_deref()
+        .filter(|f| !f.is_empty())
+        .unwrap_or("yyyy-MM-dd");
+    let decimal_separator = config
+        .decimal_separator
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(".");
+
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let data = skip_preamble(content, header_row_index);
+
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(delimiter)
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_reader(data.as_bytes());
+
+    let headers = reader
+        .headers()
+        .map_err(|e| AppError::BadRequest(format!("Failed to parse CSV file: {e}")))?
+        .clone();
+
+    let mut transactions = Vec::new();
+    let mut skipped_rows = Vec::new();
+
+    for record in reader.records() {
+        let record =
+            record.map_err(|e| AppError::BadRequest(format!("Failed to parse CSV file: {e}")))?;
+        if record.iter().all(|field| field.is_empty()) {
+            continue;
+        }
+        // 1-based line in the original file. Derived from the byte offset
+        // because the csv crate's own line counter ignores blank lines.
+        // The position of a record that follows blank lines points at those
+        // blank lines, so skip past them first.
+        let bytes = data.as_bytes();
+        let mut byte = record.position().map(|p| p.byte() as usize).unwrap_or(0);
+        while byte < bytes.len() && matches!(bytes[byte], b'\n' | b'\r') {
+            byte += 1;
+        }
+        let line = data.as_bytes()[..byte.min(data.len())]
+            .iter()
+            .filter(|b| **b == b'\n')
+            .count() as u64
+            + 1
+            + header_row_index as u64;
+
+        let mut raw = Map::new();
+        for (header, value) in headers.iter().zip(record.iter()) {
+            raw.insert(header.to_string(), Value::String(value.to_string()));
+        }
+        let field = |name: &str| -> Option<&str> {
+            headers
+                .iter()
+                .position(|h| h == name)
+                .and_then(|i| record.get(i))
+        };
+
+        let raw_date = field(&config.date_column)
+            .map(str::trim)
+            .filter(|d| !d.is_empty());
+        let date = raw_date.and_then(|d| parse_with_date_fns_format(d, date_format));
+        let description = field(&config.description_column)
+            .map(str::trim)
+            .filter(|d| !d.is_empty());
+        let amount = match non_empty(&config.amount_column) {
+            Some(column) => parse_number(field(column), decimal_separator),
+            None => parse_number(
+                field(config.credit_column.as_deref().unwrap_or_default()),
+                decimal_separator,
+            )
+            .or_else(|| {
+                parse_number(
+                    field(config.debit_column.as_deref().unwrap_or_default()),
+                    decimal_separator,
+                )
+            }),
+        };
+
+        let reason = match (date, description, amount) {
+            (None, _, _) => Some("invalid date"),
+            (_, None, _) => Some("missing description"),
+            (_, _, None) => Some("invalid amount"),
+            _ => None,
+        };
+        if let Some(reason) = reason {
+            skipped_rows.push(SkippedRow {
+                line,
+                reason: reason.into(),
+                raw,
+            });
+            continue;
+        }
+
+        transactions.push(ParsedTransaction {
+            date: date.unwrap().format("%Y-%m-%d").to_string(),
+            description: description.unwrap().to_string(),
+            amount: amount.unwrap(),
+        });
+    }
+
+    Ok(ImportResult {
+        transactions,
+        skipped_rows,
+    })
+}
+
+/// Parses and stores the CSV, skipping rows that already exist (same date,
+/// description and amount). Runs in a single SQL transaction.
+pub fn persist(
+    conn: &mut Connection,
+    content: &str,
+    config: &ImportConfig,
+) -> AppResult<PersistResult> {
+    let ImportResult {
+        transactions: parsed,
+        skipped_rows,
+    } = parse(content, config)?;
+    let tx = conn.transaction()?;
+    let mut created = 0;
+    let mut duplicates = 0;
+    for t in parsed {
+        let date = chrono::NaiveDate::parse_from_str(&t.date, "%Y-%m-%d")
+            .map_err(|e| AppError::Other(e.to_string()))?
+            .and_hms_opt(0, 0, 0)
+            .expect("midnight is valid");
+        let date = to_storage(date);
+        let cents = to_cents(t.amount);
+        if transactions::exists_by_composite(&tx, &date, &t.description, cents)? {
+            duplicates += 1;
+            continue;
+        }
+        transactions::insert_imported(&tx, &date, &t.description, cents)?;
+        created += 1;
+    }
+    tx.commit()?;
+    Ok(PersistResult {
+        created,
+        duplicates,
+        skipped_rows,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::open_in_memory;
+
+    fn config() -> ImportConfig {
+        ImportConfig {
+            delimiter: Some(";".into()),
+            header_row_index: Some(2),
+            date_column: "Datum".into(),
+            date_format: Some("dd.MM.yyyy".into()),
+            description_column: "Text".into(),
+            amount_column: None,
+            credit_column: Some("Gutschrift".into()),
+            debit_column: Some("Belastung".into()),
+            decimal_separator: Some(",".into()),
+        }
+    }
+
+    const CSV: &str = "\u{feff}Konto: CH12 3456\nExport: 2026-03-01\nDatum;Text;Gutschrift;Belastung\n01.02.2026;Lohn;5.000,00;\n03.02.2026; Migros 123 ;;-45,50\n\nxx.02.2026;Broken;;-1\n04.02.2026;;;-1\n05.02.2026;No amount;;\n";
+
+    #[test]
+    fn parses_preamble_credit_debit_and_skips() {
+        let result = parse(CSV, &config()).unwrap();
+        assert_eq!(result.transactions.len(), 2);
+        assert_eq!(result.transactions[0].date, "2026-02-01");
+        assert_eq!(result.transactions[0].amount, 5000.0);
+        assert_eq!(result.transactions[1].description, "Migros 123");
+        assert_eq!(result.transactions[1].amount, -45.5);
+        let reasons: Vec<_> = result
+            .skipped_rows
+            .iter()
+            .map(|s| (s.line, s.reason.as_str()))
+            .collect();
+        assert_eq!(
+            reasons,
+            vec![
+                (7, "invalid date"),
+                (8, "missing description"),
+                (9, "invalid amount")
+            ]
+        );
+        assert_eq!(result.skipped_rows[0].raw["Text"], "Broken");
+    }
+
+    #[test]
+    fn persist_skips_duplicates() {
+        let mut conn = open_in_memory();
+        let first = persist(&mut conn, CSV, &config()).unwrap();
+        assert_eq!((first.created, first.duplicates), (2, 0));
+        let second = persist(&mut conn, CSV, &config()).unwrap();
+        assert_eq!((second.created, second.duplicates), (0, 2));
+    }
+
+    #[test]
+    fn requires_amount_mapping() {
+        let mut c = config();
+        c.credit_column = None;
+        assert!(parse(CSV, &c).is_err());
+    }
+}

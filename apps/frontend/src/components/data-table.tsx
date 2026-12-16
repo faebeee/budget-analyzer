@@ -39,6 +39,8 @@ interface DataTableProps<TData> {
 	columns?: DataTableColumnDef<TData, unknown>[];
 	className?: string;
 	onRowClick?: (row: TData) => void;
+	/** Extra classes for a body row, e.g. to highlight rows needing attention. */
+	rowClassName?: (row: TData) => string | undefined;
 }
 
 export function DataTable<TData>({
@@ -47,6 +49,7 @@ export function DataTable<TData>({
 	columns,
 	className,
 	onRowClick,
+	rowClassName,
 }: DataTableProps<TData>) {
 	const tableFromProps = useTable({
 		features: dataTableFeatures,
@@ -76,7 +79,10 @@ export function DataTable<TData>({
 				{table.getRowModel().rows.map((row) => (
 					<TableRow
 						key={row.id}
-						className={cn(onRowClick && "cursor-pointer hover:bg-muted/50")}
+						className={cn(
+							onRowClick && "cursor-pointer hover:bg-muted/50",
+							rowClassName?.(row.original as TData),
+						)}
 						onClick={
 							onRowClick ? () => onRowClick(row.original as TData) : undefined
 						}

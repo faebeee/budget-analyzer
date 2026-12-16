@@ -351,7 +351,14 @@ function TransactionsPage() {
 						{m.transactions_error()}
 					</p>
 				) : table.getRowModel().rows.length > 0 ? (
-					<DataTable table={table} />
+					<DataTable
+						table={table}
+						rowClassName={(transaction) =>
+							transaction.category === null
+								? "bg-red-50 hover:bg-red-100/70 dark:bg-red-950/30 dark:hover:bg-red-950/50"
+								: undefined
+						}
+					/>
 				) : (
 					<p className="p-6 text-center text-muted-foreground">
 						{emptyMessage}

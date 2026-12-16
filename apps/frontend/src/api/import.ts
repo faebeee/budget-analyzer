@@ -1,4 +1,4 @@
-import { apiClient } from "#/lib/api-client";
+import { call } from "#/lib/api-client";
 
 export interface ImportConfig {
 	delimiter?: string;
@@ -35,21 +35,15 @@ export interface PersistResult {
 	skippedRows: SkippedRow[];
 }
 
-const BASE_PATH = "/import";
-
-function buildImportFormData(file: File, config: ImportConfig): FormData {
-	const formData = new FormData();
-	formData.append("file", file);
-	formData.append("config", JSON.stringify(config));
-	return formData;
-}
-
 export const importApi = {
-	preview: (file: File, config: ImportConfig) =>
-		apiClient.postForm<ImportResult>(BASE_PATH, buildImportFormData(file, config)),
-	persist: (file: File, config: ImportConfig) =>
-		apiClient.postForm<PersistResult>(
-			`${BASE_PATH}/persist`,
-			buildImportFormData(file, config),
-		),
+	preview: async (file: File, config: ImportConfig) =>
+		call<ImportResult>("import_preview", {
+			content: await file.text(),
+			config,
+		}),
+	persist: async (file: File, config: ImportConfig) =>
+		call<PersistResult>("import_persist", {
+			content: await file.text(),
+			config,
+		}),
 };

@@ -3,12 +3,15 @@ import {
 	ArrowLeftRight,
 	BarChart3,
 	CalendarRange,
+	Database,
+	Lock,
 	Shapes,
 	Upload,
 } from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
+	SidebarFooter,
 	SidebarGroup,
 	SidebarGroupContent,
 	SidebarGroupLabel,
@@ -17,6 +20,7 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 } from "#/components/ui/sidebar";
+import { useCloseDatabase } from "#/hooks/use-vault";
 import { m } from "#/paraglide/messages";
 
 const navItems = [
@@ -54,6 +58,7 @@ export function AppSidebar() {
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	});
+	const closeDatabase = useCloseDatabase();
 
 	return (
 		<Sidebar collapsible="icon">
@@ -116,6 +121,31 @@ export function AppSidebar() {
 					</SidebarGroupContent>
 				</SidebarGroup>
 			</SidebarContent>
+			<SidebarFooter>
+				<SidebarMenu>
+					<SidebarMenuItem>
+						<SidebarMenuButton
+							asChild
+							isActive={pathname === "/settings"}
+							tooltip={m.nav_settings()}
+						>
+							<Link to="/settings">
+								<Database />
+								<span>{m.nav_settings()}</span>
+							</Link>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+					<SidebarMenuItem>
+						<SidebarMenuButton
+							tooltip={m.vault_lock()}
+							onClick={() => closeDatabase.mutate()}
+						>
+							<Lock />
+							<span>{m.vault_lock()}</span>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+				</SidebarMenu>
+			</SidebarFooter>
 		</Sidebar>
 	);
 }

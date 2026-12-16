@@ -1,50 +1,50 @@
-const API_BASE_URL =
-	import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3010";
+import { invoke } from "@tauri-apps/api/core";
+
+/** Error kinds returned by the Rust commands (see `src-tauri/src/error.rs`). */
+export type ApiErrorKind =
+	| "notFound"
+	| "badRequest"
+	| "locked"
+	| "permissionDenied"
+	| "wrongPassword"
+	| "database"
+	| "keychain"
+	| "postgres"
+	| "io"
+	| "other";
 
 export class ApiError extends Error {
-	status: number;
+	kind: ApiErrorKind;
 
-	constructor(status: number, message: string) {
+	constructor(kind: ApiErrorKind, message: string) {
 		super(message);
-		this.status = status;
+		this.kind = kind;
 		this.name = "ApiError";
 	}
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-	const isFormData = init?.body instanceof FormData;
-
-	const response = await fetch(`${API_BASE_URL}${path}`, {
-		...init,
-		headers: {
-			...(isFormData ? {} : { "Content-Type": "application/json" }),
-			...init?.headers,
-		},
-	});
-
-	if (!response.ok) {
-		const body = await response.json().catch(() => null);
-		const message =
-			(Array.isArray(body?.message)
-				? body.message.join(", ")
-				: body?.message) ?? response.statusText;
-		throw new ApiError(response.status, message);
-	}
-
-	if (response.status === 204) {
-		return undefined as T;
-	}
-
-	return response.json() as Promise<T>;
+function isCommandError(
+	value: unknown,
+): value is { kind: ApiErrorKind; message: string } {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"kind" in value &&
+		"message" in value
+	);
 }
 
-export const apiClient = {
-	get: <T>(path: string) => request<T>(path),
-	post: <T>(path: string, body: unknown) =>
-		request<T>(path, { method: "POST", body: JSON.stringify(body) }),
-	postForm: <T>(path: string, body: FormData) =>
-		request<T>(path, { method: "POST", body }),
-	patch: <T>(path: string, body: unknown) =>
-		request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
-	delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
-};
+/** Calls a Tauri command, turning its error payload into an `ApiError`. */
+export async function call<T>(
+	command: string,
+	args?: Record<string, unknown>,
+): Promise<T> {
+	try {
+		return await invoke<T>(command, args);
+	} catch (error) {
+		if (isCommandError(error)) {
+			throw new ApiError(error.kind, error.message);
+		}
+		throw new ApiError("other", String(error));
+	}
+}

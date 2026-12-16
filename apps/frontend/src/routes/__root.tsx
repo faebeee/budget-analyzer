@@ -1,10 +1,6 @@
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import type { QueryClient } from "@tanstack/react-query";
-import {
-	createRootRouteWithContext,
-	HeadContent,
-	Scripts,
-} from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 
 import { AppSidebar } from "#/components/app-sidebar";
@@ -14,63 +10,40 @@ import {
 	SidebarTrigger,
 } from "#/components/ui/sidebar";
 import { Toaster } from "#/components/ui/sonner";
-import { getLocale } from "#/paraglide/runtime";
+import { UnlockScreen } from "#/components/unlock-screen";
+import { useDatabaseStatus } from "#/hooks/use-vault";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
-import appCss from "../styles.css?url";
 
 interface MyRouterContext {
 	queryClient: QueryClient;
 }
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
-	beforeLoad: async () => {
-		// Other redirect strategies are possible; see
-		// https://github.com/TanStack/router/tree/main/examples/react/i18n-paraglide#offline-redirect
-		if (typeof document !== "undefined") {
-			document.documentElement.setAttribute("lang", getLocale());
-		}
-	},
-
-	head: () => ({
-		meta: [
-			{
-				charSet: "utf-8",
-			},
-			{
-				name: "viewport",
-				content: "width=device-width, initial-scale=1",
-			},
-			{
-				title: "TanStack Start Starter",
-			},
-		],
-		links: [
-			{
-				rel: "stylesheet",
-				href: appCss,
-			},
-		],
-	}),
-	shellComponent: RootDocument,
+	component: RootComponent,
 });
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+function RootComponent() {
+	const { data: status, isPending } = useDatabaseStatus();
+
 	return (
-		<html lang={getLocale()}>
-			<head>
-				<HeadContent />
-			</head>
-			<body>
+		<>
+			{isPending ? null : status?.open ? (
 				<SidebarProvider>
 					<AppSidebar />
 					<SidebarInset>
 						<header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
 							<SidebarTrigger />
 						</header>
-						<div className="flex-1">{children}</div>
+						<div className="flex-1">
+							<Outlet />
+						</div>
 					</SidebarInset>
 				</SidebarProvider>
-				<Toaster />
+			) : (
+				<UnlockScreen />
+			)}
+			<Toaster />
+			{import.meta.env.DEV && (
 				<TanStackDevtools
 					config={{
 						position: "bottom-right",
@@ -83,8 +56,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 						TanStackQueryDevtools,
 					]}
 				/>
-				<Scripts />
-			</body>
-		</html>
+			)}
+		</>
 	);
 }

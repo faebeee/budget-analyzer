@@ -2,6 +2,8 @@
   "name": "budget-analyzer",
   "private": true,
   "scripts": {
+    "app": "npm run app -w frontend",
+    "app:build": "npm run app:build -w frontend",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",

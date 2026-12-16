@@ -1,159 +1,51 @@
-# Turborepo starter
+# Budget Analyzer
 
-This Turborepo starter is maintained by the Turborepo core team.
+A desktop app (Tauri 2) for tracking transactions, categories and monthly budgets.
 
-## Using this example
+All data lives in **one SQLCipher-encrypted SQLite file** that you pick. Copy
+that file to back it up or to move it to another device; it can't be opened
+without its password.
 
-Run the following command:
+## Layout
 
-```sh
-npx create-turbo@latest
-```
+- `apps/frontend` – React SPA (TanStack Router + Query, shadcn/ui, Paraglide i18n)
+- `apps/frontend/src-tauri` – Rust core: encrypted database, keychain, CSV
+  import, analytics, category suggestions. The frontend talks to it through
+  Tauri commands (`src/lib/api-client.ts` → `src-tauri/src/commands.rs`).
 
-## What's inside?
+## Development
 
-This Turborepo includes the following packages/apps:
-
-### Apps and Packages
-
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
-
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+Prerequisites: Node 24+, Rust (stable), and the
+[Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS.
 
 ```sh
-cd my-turborepo
-turbo build
+npm install
+npm run app          # starts Vite on :1420 and the desktop window
+npm run app:build    # release bundles in apps/frontend/src-tauri/target/release/bundle
+npm run test:rust -w frontend
 ```
 
-Without global `turbo`, use your package manager:
+Building for Windows or Linux has to happen on that OS (or in CI). SQLCipher
+and OpenSSL are compiled from source, so no system libraries are needed.
 
-```sh
-cd my-turborepo
-npx turbo build
-npm exec turbo build
-npm exec turbo build
-```
+## Database and password
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+- On first start, choose **Create new database…** and set a password (min. 8
+  characters). **A forgotten password cannot be recovered.**
+- **Remember on this device** stores the password in the OS keychain (macOS
+  Keychain, Windows Credential Manager, Linux Secret Service) and unlocks the
+  last file automatically. Without it, the app asks every time it starts.
+- The database locks when the app quits, or when you click **Lock**.
+- **Database** page: change the password (re-encrypts the file), turn the saved
+  password on or off, and import data from the old server version.
+- Lock the database before copying the file, so every change has been written.
+  When you're not using the app the file is self-contained (no `-wal`/`-shm` side files).
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+## Migrating from the old Postgres version
 
-```sh
-turbo build --filter=docs
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo build --filter=docs
-npm exec turbo build --filter=docs
-npm exec turbo build --filter=docs
-```
-
-### Develop
-
-To develop all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo dev
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo dev
-npm exec turbo dev
-npm exec turbo dev
-```
-
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo dev --filter=web
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-npm exec turbo dev --filter=web
-npm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-npm exec turbo login
-npm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-npm exec turbo link
-npm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+1. Start the old database: `docker compose up -d` (uses `compose.yaml` and the
+   existing `postgres-data` volume).
+2. In the app, create a **new** database file, open **Database → Import from
+   PostgreSQL** and import (defaults match `compose.yaml`).
+3. Once you've checked the data, delete `compose.yaml` and, if you like, the
+   Docker volume.
