@@ -14,7 +14,9 @@ import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as DatabaseRouteImport } from './routes/database'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as InsightsRouteImport } from './routes/insights'
+import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SubscriptionsRouteImport } from './routes/subscriptions'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 import { Route as AnalyticsMonthlyRouteImport } from './routes/analytics/monthly'
 import { Route as AnalyticsYearlyRouteImport } from './routes/analytics/yearly'
@@ -45,9 +47,19 @@ const InsightsRoute = InsightsRouteImport.update({
   path: '/insights',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SubscriptionsRoute = SubscriptionsRouteImport.update({
+  id: '/subscriptions',
+  path: '/subscriptions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TransactionsRoute = TransactionsRouteImport.update({
@@ -77,7 +89,9 @@ export interface FileRoutesByFullPath {
   '/database': typeof DatabaseRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
+  '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
@@ -89,7 +103,9 @@ export interface FileRoutesByTo {
   '/database': typeof DatabaseRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
+  '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
@@ -102,7 +118,9 @@ export interface FileRoutesById {
   '/database': typeof DatabaseRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
+  '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
@@ -116,7 +134,9 @@ export interface FileRouteTypes {
     | '/database'
     | '/import'
     | '/insights'
+    | '/search'
     | '/settings'
+    | '/subscriptions'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
@@ -128,7 +148,9 @@ export interface FileRouteTypes {
     | '/database'
     | '/import'
     | '/insights'
+    | '/search'
     | '/settings'
+    | '/subscriptions'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
@@ -140,7 +162,9 @@ export interface FileRouteTypes {
     | '/database'
     | '/import'
     | '/insights'
+    | '/search'
     | '/settings'
+    | '/subscriptions'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
@@ -153,7 +177,9 @@ export interface RootRouteChildren {
   DatabaseRoute: typeof DatabaseRoute
   ImportRoute: typeof ImportRoute
   InsightsRoute: typeof InsightsRoute
+  SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
+  SubscriptionsRoute: typeof SubscriptionsRoute
   TransactionsRoute: typeof TransactionsRoute
   AnalyticsMonthlyRoute: typeof AnalyticsMonthlyRoute
   AnalyticsYearlyRoute: typeof AnalyticsYearlyRoute
@@ -197,11 +223,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InsightsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/subscriptions': {
+      id: '/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/subscriptions'
+      preLoaderRoute: typeof SubscriptionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/transactions': {
@@ -241,7 +281,9 @@ const rootRouteChildren: RootRouteChildren = {
   DatabaseRoute: DatabaseRoute,
   ImportRoute: ImportRoute,
   InsightsRoute: InsightsRoute,
+  SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
+  SubscriptionsRoute: SubscriptionsRoute,
   TransactionsRoute: TransactionsRoute,
   AnalyticsMonthlyRoute: AnalyticsMonthlyRoute,
   AnalyticsYearlyRoute: AnalyticsYearlyRoute,

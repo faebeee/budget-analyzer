@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useTable } from "@tanstack/react-table";
-import { AlertTriangle, Database, Upload } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, Database, FileUp, Upload } from "lucide-react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import type { ImportConfig, ParsedTransaction, SkippedRow } from "#/api/import";
 import {
@@ -32,7 +32,13 @@ import {
 import { useImportPersist, useImportPreview } from "#/hooks/use-import";
 import { ApiError } from "#/lib/api-client";
 import { formatCurrency } from "#/lib/format";
+import {
+	isCsvFile,
+	subscribePendingImport,
+	takePendingImport,
+} from "#/lib/pending-import";
 import { currentMonth } from "#/lib/periods";
+import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
 
 export const Route = createFileRoute("/import")({
@@ -40,6 +46,62 @@ export const Route = createFileRoute("/import")({
 });
 
 type AmountMode = "single" | "creditDebit";
+
+/** The column mapping, remembered on this device after each preview. */
+interface Mapping {
+	delimiter: string;
+	headerRowIndex: string;
+	dateColumn: string;
+	dateFormat: string;
+	descriptionColumn: string;
+	amountMode: AmountMode;
+	amountColumn: string;
+	creditColumn: string;
+	debitColumn: string;
+	decimalSeparator: string;
+}
+
+const MAPPING_KEY = "import-mapping";
+
+const DEFAULT_MAPPING: Mapping = {
+	delimiter: ";",
+	headerRowIndex: "6",
+	dateColumn: "Date",
+	dateFormat: "dd.MM.yyyy",
+	descriptionColumn: "Notification text",
+	amountMode: "creditDebit",
+	amountColumn: "Amount",
+	creditColumn: "Credit in CHF",
+	debitColumn: "Debit in CHF",
+	decimalSeparator: ".",
+};
+
+function loadMapping(): Mapping {
+	try {
+		const saved = JSON.parse(localStorage.getItem(MAPPING_KEY) ?? "null");
+		if (saved && typeof saved === "object") {
+			const fields: Record<string, string> = { ...DEFAULT_MAPPING };
+			for (const key of Object.keys(DEFAULT_MAPPING)) {
+				if (typeof saved[key] === "string") fields[key] = saved[key];
+			}
+			return {
+				...(fields as unknown as Mapping),
+				amountMode: fields.amountMode === "single" ? "single" : "creditDebit",
+			};
+		}
+	} catch {
+		// Unreadable: start from the defaults.
+	}
+	return DEFAULT_MAPPING;
+}
+
+function saveMapping(mapping: Mapping) {
+	try {
+		localStorage.setItem(MAPPING_KEY, JSON.stringify(mapping));
+	} catch {
+		// Storage unavailable: the mapping is simply not remembered.
+	}
+}
 
 function buildConfig(
 	delimiter: string,
@@ -73,6 +135,31 @@ function buildConfig(
 
 const previewColumns: DataTableColumnDef<ParsedTransaction, unknown>[] = [
 	{
+		id: "status",
+		accessorKey: "duplicate",
+		header: () => (
+			<DataTableHead style={{ width: 150 }}>
+				<span className="sr-only">{m.import_status()}</span>
+			</DataTableHead>
+		),
+		size: 150,
+		minSize: 120,
+		maxSize: 200,
+		cell: (info) => (
+			<DataTableCell style={{ width: info.column.getSize() }}>
+				{info.getValue() ? (
+					<span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+						{m.import_already_imported()}
+					</span>
+				) : (
+					<span className="rounded-full bg-primary/15 px-2.5 py-1 text-xs font-medium text-primary">
+						{m.import_new()}
+					</span>
+				)}
+			</DataTableCell>
+		),
+	},
+	{
 		accessorKey: "date",
 		header: () => (
 			<DataTableHead style={{ width: 120 }}>
@@ -99,7 +186,10 @@ const previewColumns: DataTableColumnDef<ParsedTransaction, unknown>[] = [
 		minSize: 160,
 		cell: (info) => (
 			<DataTableCell
-				className="font-medium"
+				className={cn(
+					"font-medium",
+					info.row.original.duplicate && "text-muted-foreground",
+				)}
 				style={{ width: info.column.getSize() }}
 			>
 				{info.getValue() as string}
@@ -185,19 +275,36 @@ function ImportPage() {
 	const persist = useImportPersist();
 	const navigate = useNavigate();
 
+	const [initial] = useState(loadMapping);
 	const [file, setFile] = useState<File | null>(null);
-	const [delimiter, setDelimiter] = useState(";");
-	const [headerRowIndex, setHeaderRowIndex] = useState("6");
-	const [dateColumn, setDateColumn] = useState("Date");
-	const [dateFormat, setDateFormat] = useState("dd.MM.yyyy");
-	const [descriptionColumn, setDescriptionColumn] =
-		useState("Notification text");
-	const [amountMode, setAmountMode] = useState<AmountMode>("creditDebit");
-	const [amountColumn, setAmountColumn] = useState("Amount");
-	const [creditColumn, setCreditColumn] = useState("Credit in CHF");
-	const [debitColumn, setDebitColumn] = useState("Debit in CHF");
-	const [decimalSeparator, setDecimalSeparator] = useState(".");
+	const [delimiter, setDelimiter] = useState(initial.delimiter);
+	const [headerRowIndex, setHeaderRowIndex] = useState(initial.headerRowIndex);
+	const [dateColumn, setDateColumn] = useState(initial.dateColumn);
+	const [dateFormat, setDateFormat] = useState(initial.dateFormat);
+	const [descriptionColumn, setDescriptionColumn] = useState(
+		initial.descriptionColumn,
+	);
+	const [amountMode, setAmountMode] = useState<AmountMode>(initial.amountMode);
+	const [amountColumn, setAmountColumn] = useState(initial.amountColumn);
+	const [creditColumn, setCreditColumn] = useState(initial.creditColumn);
+	const [debitColumn, setDebitColumn] = useState(initial.debitColumn);
+	const [decimalSeparator, setDecimalSeparator] = useState(
+		initial.decimalSeparator,
+	);
 	const [formError, setFormError] = useState<string | null>(null);
+	const [dragging, setDragging] = useState(false);
+	const mapping: Mapping = {
+		delimiter,
+		headerRowIndex,
+		dateColumn,
+		dateFormat,
+		descriptionColumn,
+		amountMode,
+		amountColumn,
+		creditColumn,
+		debitColumn,
+		decimalSeparator,
+	};
 
 	const config = buildConfig(
 		delimiter,
@@ -212,11 +319,10 @@ function ImportPage() {
 		debitColumn,
 	);
 
-	const handlePreview = async (event: React.FormEvent) => {
-		event.preventDefault();
+	const runPreview = async (chosen: File | null) => {
 		setFormError(null);
 
-		if (!file) {
+		if (!chosen) {
 			setFormError(m.import_file_required());
 			return;
 		}
@@ -227,11 +333,42 @@ function ImportPage() {
 		}
 
 		try {
-			await preview.mutateAsync({ file, config });
+			await preview.mutateAsync({ file: chosen, config });
+			saveMapping(mapping);
 		} catch (error) {
 			toast.error(error instanceof ApiError ? error.message : String(error));
 		}
 	};
+
+	const handlePreview = (event: React.FormEvent) => {
+		event.preventDefault();
+		void runPreview(file);
+	};
+
+	const chooseFile = (
+		chosen: File | null | undefined,
+		autoPreview: boolean,
+	) => {
+		if (!chosen) return;
+		if (!isCsvFile(chosen)) {
+			toast.error(m.import_drop_not_csv({ name: chosen.name }));
+			return;
+		}
+		setFile(chosen);
+		preview.reset();
+		if (autoPreview) void runPreview(chosen);
+	};
+
+	// A CSV dropped anywhere on the window (see CsvDropZone) is previewed
+	// right away with the remembered mapping.
+	const takeDropped = useEffectEvent(() => {
+		const dropped = takePendingImport();
+		if (dropped) chooseFile(dropped, true);
+	});
+	useEffect(() => {
+		takeDropped();
+		return subscribePendingImport(() => takeDropped());
+	}, []);
 
 	const handlePersist = async () => {
 		if (!file || !config) return;
@@ -257,24 +394,14 @@ function ImportPage() {
 
 	const resetForm = () => {
 		setFile(null);
-		setDelimiter(";");
-		setHeaderRowIndex("6");
-		setDateColumn("Date");
-		setDateFormat("dd.MM.yyyy");
-		setDescriptionColumn("Notification text");
-		setAmountMode("creditDebit");
-		setAmountColumn("Amount");
-		setCreditColumn("Credit in CHF");
-		setDebitColumn("Debit in CHF");
-		setDecimalSeparator(".");
 		setFormError(null);
 		preview.reset();
 	};
 
 	const result = preview.data;
-	const canPersist = Boolean(
-		result && result.transactions.length > 0 && !persist.isPending,
-	);
+	const newCount = result?.transactions.filter((t) => !t.duplicate).length ?? 0;
+	const duplicateCount = (result?.transactions.length ?? 0) - newCount;
+	const canPersist = newCount > 0 && !persist.isPending;
 
 	const previewTable = useTable({
 		features: dataTableFeatures,
@@ -300,13 +427,41 @@ function ImportPage() {
 				<CardContent>
 					<form onSubmit={handlePreview} className="grid gap-6">
 						<div className="grid gap-2">
-							<Label htmlFor="import-file">{m.import_file()}</Label>
-							<Input
-								id="import-file"
-								type="file"
-								accept=".csv,text/csv"
-								onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-							/>
+							<span className="text-sm font-medium">{m.import_file()}</span>
+							<label
+								htmlFor="import-file"
+								onDragOver={(event) => {
+									event.preventDefault();
+									setDragging(true);
+								}}
+								onDragLeave={() => setDragging(false)}
+								onDrop={() => setDragging(false)}
+								className={cn(
+									"flex cursor-pointer flex-col items-center gap-2 rounded-[calc(var(--radius)*1.6)] border-2 border-dashed px-6 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted/50",
+									dragging && "border-primary bg-primary/5",
+								)}
+							>
+								<FileUp
+									className="size-6 text-muted-foreground"
+									aria-hidden="true"
+								/>
+								<span className="font-medium [overflow-wrap:anywhere]">
+									{file ? file.name : m.import_drop_here()}
+								</span>
+								<span className="text-sm text-muted-foreground">
+									{file ? m.import_drop_replace() : m.import_drop_hint()}
+								</span>
+								<input
+									id="import-file"
+									type="file"
+									accept=".csv,.txt,text/csv"
+									className="sr-only"
+									onChange={(event) => {
+										chooseFile(event.target.files?.[0], false);
+										event.target.value = "";
+									}}
+								/>
+							</label>
 						</div>
 
 						<div className="grid grid-cols-2 gap-4">
@@ -459,9 +614,14 @@ function ImportPage() {
 					<CardHeader>
 						<CardTitle>{m.import_preview_title()}</CardTitle>
 						<CardDescription>
-							{m.import_preview_subtitle({
-								count: result.transactions.length,
-							})}
+							{duplicateCount > 0
+								? m.import_preview_subtitle_duplicates({
+										count: newCount,
+										duplicates: duplicateCount,
+									})
+								: m.import_preview_subtitle({
+										count: result.transactions.length,
+									})}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="px-0">
@@ -481,7 +641,9 @@ function ImportPage() {
 								variant="default"
 							>
 								<Database />
-								{m.import_persist_button()}
+								{newCount > 0
+									? m.import_persist_new({ count: newCount })
+									: m.import_nothing_new()}
 							</Button>
 						</CardContent>
 					)}

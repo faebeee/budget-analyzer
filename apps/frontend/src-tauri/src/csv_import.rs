@@ -1,6 +1,8 @@
 //! Bank CSV import: parse with a user-provided column mapping, preview, and
 //! persist while skipping duplicates.
 
+use std::collections::HashMap;
+
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -30,6 +32,8 @@ pub struct ParsedTransaction {
     pub date: String,
     pub description: String,
     pub amount: f64,
+    /// Already in the database: importing skips it.
+    pub duplicate: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -220,6 +224,7 @@ pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
             date: date.unwrap().format("%Y-%m-%d").to_string(),
             description: description.unwrap().to_string(),
             amount: amount.unwrap(),
+            duplicate: false,
         });
     }
 
@@ -229,32 +234,62 @@ pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
     })
 }
 
-/// Parses and stores the CSV, skipping rows that already exist (same date,
-/// description and amount). Runs in a single SQL transaction.
+fn storage_date(date: &str) -> AppResult<String> {
+    let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_err(|e| AppError::Other(e.to_string()))?
+        .and_hms_opt(0, 0, 0)
+        .expect("midnight is valid");
+    Ok(to_storage(date))
+}
+
+/// Marks the rows that are already in the database (same date, description
+/// and amount). Rows are matched one to one: if the file has the same coffee
+/// twice on one day and the database has it once, one of them is new.
+pub fn mark_duplicates(conn: &Connection, parsed: &mut [ParsedTransaction]) -> AppResult<()> {
+    let mut seen: HashMap<(String, String, i64), i64> = HashMap::new();
+    for t in parsed.iter_mut() {
+        let key = (
+            storage_date(&t.date)?,
+            t.description.clone(),
+            to_cents(t.amount),
+        );
+        let in_db = transactions::count_by_composite(conn, &key.0, &key.1, key.2)?;
+        let used = seen.entry(key).or_insert(0);
+        t.duplicate = *used < in_db;
+        *used += 1;
+    }
+    Ok(())
+}
+
+/// Parses the CSV and marks the rows that are already imported.
+pub fn preview(conn: &Connection, content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
+    let mut result = parse(content, config)?;
+    mark_duplicates(conn, &mut result.transactions)?;
+    Ok(result)
+}
+
+/// Parses and stores the CSV, skipping rows that are already in the database
+/// (see `mark_duplicates`). Runs in a single SQL transaction.
 pub fn persist(
     conn: &mut Connection,
     content: &str,
     config: &ImportConfig,
 ) -> AppResult<PersistResult> {
     let ImportResult {
-        transactions: parsed,
+        transactions: mut parsed,
         skipped_rows,
     } = parse(content, config)?;
     let tx = conn.transaction()?;
+    mark_duplicates(&tx, &mut parsed)?;
     let mut created = 0;
     let mut duplicates = 0;
     for t in parsed {
-        let date = chrono::NaiveDate::parse_from_str(&t.date, "%Y-%m-%d")
-            .map_err(|e| AppError::Other(e.to_string()))?
-            .and_hms_opt(0, 0, 0)
-            .expect("midnight is valid");
-        let date = to_storage(date);
-        let cents = to_cents(t.amount);
-        if transactions::exists_by_composite(&tx, &date, &t.description, cents)? {
+        if t.duplicate {
             duplicates += 1;
             continue;
         }
-        transactions::insert_imported(&tx, &date, &t.description, cents)?;
+        let date = storage_date(&t.date)?;
+        transactions::insert_imported(&tx, &date, &t.description, to_cents(t.amount))?;
         created += 1;
     }
     tx.commit()?;
@@ -317,6 +352,30 @@ mod tests {
         assert_eq!((first.created, first.duplicates), (2, 0));
         let second = persist(&mut conn, CSV, &config()).unwrap();
         assert_eq!((second.created, second.duplicates), (0, 2));
+    }
+
+    #[test]
+    fn identical_rows_in_one_file_are_all_imported_once() {
+        let mut conn = open_in_memory();
+        let csv = "x\nx\nDatum;Text;Gutschrift;Belastung\n03.02.2026;Coffee;;-4,50\n03.02.2026;Coffee;;-4,50\n";
+        let preview_first = preview(&conn, csv, &config()).unwrap();
+        assert!(preview_first.transactions.iter().all(|t| !t.duplicate));
+        let first = persist(&mut conn, csv, &config()).unwrap();
+        assert_eq!((first.created, first.duplicates), (2, 0));
+
+        let preview_again = preview(&conn, csv, &config()).unwrap();
+        assert!(preview_again.transactions.iter().all(|t| t.duplicate));
+        // One more coffee that day in a later export: only that one is new.
+        let more = format!("{csv}03.02.2026;Coffee;;-4,50\n");
+        let marks: Vec<bool> = preview(&conn, &more, &config())
+            .unwrap()
+            .transactions
+            .iter()
+            .map(|t| t.duplicate)
+            .collect();
+        assert_eq!(marks, vec![true, true, false]);
+        let third = persist(&mut conn, &more, &config()).unwrap();
+        assert_eq!((third.created, third.duplicates), (1, 2));
     }
 
     #[test]

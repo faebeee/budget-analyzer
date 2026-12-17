@@ -23,7 +23,7 @@ export function useRecentFiles() {
  * Opening, creating or locking a database swaps the data underneath every
  * query, so drop all cached data and refetch the vault state.
  */
-function useResetAll() {
+export function useResetAll() {
 	const queryClient = useQueryClient();
 	return () => {
 		queryClient.removeQueries({

@@ -4,6 +4,8 @@ import {
 	Database,
 	Lock,
 	MoreHorizontal,
+	Repeat,
+	Search,
 	Settings,
 	Upload,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import {
 } from "#/components/ui/dropdown-menu";
 import { useMonthInsights } from "#/hooks/use-insights";
 import { useCloseDatabase } from "#/hooks/use-vault";
+import { runCommand, shortcutFor, shortcutKeys } from "#/lib/commands";
 import { buildInsights, useDoneInsights } from "#/lib/insights";
 import { currentMonth, currentYear } from "#/lib/periods";
 import { cn } from "#/lib/utils";
@@ -140,6 +143,23 @@ export function AppTopbar() {
 			</nav>
 
 			<div className="flex items-center gap-2">
+				<Button
+					variant="outline"
+					className="h-11 gap-2 rounded-full bg-card px-4 text-muted-foreground"
+					onClick={() => runCommand("command-menu")}
+				>
+					<Search />
+					<span className="sr-only md:not-sr-only">{m.cmd_open()}</span>
+					<kbd className="font-figures hidden rounded-md border bg-muted px-1.5 text-xs md:inline">
+						{shortcutKeys(
+							shortcutFor("command-menu") ?? {
+								command: "command-menu",
+								key: "k",
+								label: m.cmd_open,
+							},
+						).join("")}
+					</kbd>
+				</Button>
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button
@@ -156,6 +176,18 @@ export function AppTopbar() {
 							<Link to="/analytics/yearly" search={{ year: currentYear() }}>
 								<CalendarRange />
 								{m.nav_analytics_yearly()}
+							</Link>
+						</DropdownMenuItem>
+						<DropdownMenuItem asChild>
+							<Link to="/subscriptions">
+								<Repeat />
+								{m.nav_subscriptions()}
+							</Link>
+						</DropdownMenuItem>
+						<DropdownMenuItem asChild>
+							<Link to="/search">
+								<Search />
+								{m.nav_search()}
 							</Link>
 						</DropdownMenuItem>
 						<DropdownMenuItem asChild>

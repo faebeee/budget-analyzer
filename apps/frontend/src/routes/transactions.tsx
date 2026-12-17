@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { type CSSProperties, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -33,6 +33,8 @@ import { m } from "#/paraglide/messages";
 const searchSchema = z.object({
 	month: z.string().optional(),
 	uncategorized: z.boolean().optional(),
+	/** Open the "new transaction" form (⌘N from anywhere). */
+	new: z.boolean().optional(),
 });
 
 export const Route = createFileRoute("/transactions")({
@@ -67,7 +69,7 @@ function matches(transaction: Transaction, query: string): boolean {
 
 function TransactionsPage() {
 	const searchId = useId();
-	const { month: monthParam, uncategorized } = Route.useSearch();
+	const { month: monthParam, uncategorized, new: openNew } = Route.useSearch();
 	const navigate = useNavigate();
 	const month = monthParam ?? currentMonth();
 	const [query, setQuery] = useState("");
@@ -87,6 +89,17 @@ function TransactionsPage() {
 	const [formOpen, setFormOpen] = useState(false);
 	const [editing, setEditing] = useState<Transaction | null>(null);
 	const [deleting, setDeleting] = useState<Transaction | null>(null);
+
+	useEffect(() => {
+		if (!openNew) return;
+		setEditing(null);
+		setFormOpen(true);
+		navigate({
+			to: "/transactions",
+			search: { month, uncategorized },
+			replace: true,
+		});
+	}, [openNew, month, uncategorized, navigate]);
 
 	const unsorted = useMemo(
 		() => (transactions ?? []).filter((t) => t.category === null).reverse(),
@@ -262,6 +275,16 @@ function TransactionsPage() {
 								)}
 								{uncategorized && <X className="size-4" aria-hidden="true" />}
 							</button>
+							{query.trim() && (
+								<Link
+									to="/search"
+									search={{ q: query.trim() }}
+									className="inline-flex min-h-12 items-center gap-2 rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+								>
+									<Search className="size-4" aria-hidden="true" />
+									{m.transactions_search_all_months()}
+								</Link>
+							)}
 						</div>
 
 						{groups.length === 0 ? (

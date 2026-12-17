@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { DatabaseZap, Lock } from "lucide-react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { DatabaseZap, FolderOpen, FolderUp, History, Lock } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
+import type { BackupInfo } from "#/api/backups";
 import { Page, PageHeader } from "#/components/page";
 import { Button } from "#/components/ui/button";
 import {
@@ -11,10 +13,31 @@ import {
 	CardHeader,
 	CardTitle,
 } from "#/components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import { Switch } from "#/components/ui/switch";
 import { MIN_PASSWORD_LENGTH } from "#/components/unlock-screen";
+import {
+	useBackupNow,
+	useBackupStatus,
+	useRestoreBackup,
+	useUpdateBackupSettings,
+} from "#/hooks/use-backups";
 import {
 	useChangePassword,
 	useCloseDatabase,
@@ -45,8 +68,8 @@ function DatabasePage() {
 				description={m.settings_subtitle()}
 			/>
 			<div className="space-y-6">
-				{" "}
 				<DatabaseFileCard />
+				<BackupCard />
 				<ChangePasswordCard />
 				<PostgresImportCard />
 			</div>
@@ -141,6 +164,239 @@ function DatabaseFileCard() {
 					{m.vault_lock()}
 				</Button>
 			</CardContent>
+		</Card>
+	);
+}
+
+const KEEP_OPTIONS = [5, 10, 20, 50];
+const SHOWN_BACKUPS = 8;
+
+const backupDateFormatter = new Intl.DateTimeFormat(undefined, {
+	dateStyle: "medium",
+	timeStyle: "short",
+});
+
+/** `2026-12-17T09:15:30` (local time) → "17 Dec 2026, 09:15". */
+function formatBackupDate(value: string): string {
+	return backupDateFormatter.format(new Date(value));
+}
+
+function formatSize(bytes: number): string {
+	return bytes >= 1024 * 1024
+		? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+		: `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function BackupCard() {
+	const { data: status, isError, error: loadError } = useBackupStatus();
+	const backupNow = useBackupNow();
+	const updateSettings = useUpdateBackupSettings();
+	const restore = useRestoreBackup();
+	const switchId = useId();
+	const keepId = useId();
+	const [restoring, setRestoring] = useState<BackupInfo | null>(null);
+	const [error, setError] = useState<string | null>(null);
+
+	const run = async (action: () => Promise<unknown>) => {
+		setError(null);
+		try {
+			await action();
+		} catch (err) {
+			setError(errorMessage(err));
+		}
+	};
+
+	const chooseFolder = () =>
+		run(async () => {
+			const folder = await openDialog({
+				directory: true,
+				defaultPath: status?.folder,
+				title: m.backup_choose_folder(),
+			});
+			if (typeof folder === "string") {
+				await updateSettings.mutateAsync({ folder });
+				toast.success(m.backup_folder_changed());
+			}
+		});
+
+	const confirmRestore = () =>
+		run(async () => {
+			if (!restoring) return;
+			await restore.mutateAsync(restoring.path);
+			setRestoring(null);
+			toast.success(m.backup_restored(), { duration: 10_000 });
+		});
+
+	const latest = status?.backups[0];
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{m.backup_title()}</CardTitle>
+				<CardDescription>{m.backup_subtitle()}</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-6">
+				{isError ? (
+					<p className="text-sm text-destructive">{errorMessage(loadError)}</p>
+				) : null}
+				<div className="flex items-start gap-3">
+					<Switch
+						id={switchId}
+						checked={status?.enabled ?? true}
+						onCheckedChange={(enabled) =>
+							run(() => updateSettings.mutateAsync({ enabled }))
+						}
+						disabled={!status || updateSettings.isPending}
+						className="mt-0.5"
+					/>
+					<div className="grid gap-0.5">
+						<Label htmlFor={switchId}>{m.backup_auto_label()}</Label>
+						<p className="text-xs text-muted-foreground">
+							{m.backup_auto_hint()}
+						</p>
+					</div>
+				</div>
+
+				<div className="grid gap-2">
+					<span className="text-sm font-medium">{m.backup_folder()}</span>
+					<div className="rounded-md border bg-muted/40 px-3 py-2">
+						<p className="break-all font-mono text-xs">{status?.folder}</p>
+					</div>
+					{status?.isDefaultFolder && (
+						<p className="text-xs text-muted-foreground">
+							{m.backup_default_folder_hint()}
+						</p>
+					)}
+					<div className="flex flex-wrap gap-2">
+						<Button
+							variant="outline"
+							onClick={chooseFolder}
+							disabled={!status || updateSettings.isPending}
+						>
+							<FolderOpen />
+							{m.backup_choose_folder()}
+						</Button>
+						{status && !status.isDefaultFolder && (
+							<Button
+								variant="ghost"
+								onClick={() =>
+									run(() => updateSettings.mutateAsync({ folder: null }))
+								}
+								disabled={updateSettings.isPending}
+							>
+								{m.backup_use_default_folder()}
+							</Button>
+						)}
+					</div>
+				</div>
+
+				<div className="grid max-w-xs gap-2">
+					<Label htmlFor={keepId}>{m.backup_keep()}</Label>
+					<Select
+						value={String(status?.keep ?? 10)}
+						onValueChange={(value) =>
+							run(() => updateSettings.mutateAsync({ keep: Number(value) }))
+						}
+						disabled={!status}
+					>
+						<SelectTrigger id={keepId} className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{[...new Set([...KEEP_OPTIONS, status?.keep ?? 10])]
+								.sort((a, b) => a - b)
+								.map((keep) => (
+									<SelectItem key={keep} value={String(keep)}>
+										{m.backup_keep_option({ count: keep })}
+									</SelectItem>
+								))}
+						</SelectContent>
+					</Select>
+				</div>
+
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+					<Button
+						onClick={() =>
+							run(async () => {
+								await backupNow.mutateAsync();
+								toast.success(m.backup_done());
+							})
+						}
+						disabled={!status || backupNow.isPending}
+					>
+						<FolderUp />
+						{backupNow.isPending ? m.backup_running() : m.shortcut_backup()}
+					</Button>
+					<p className="text-sm text-muted-foreground" aria-live="polite">
+						{latest
+							? m.backup_last({ date: formatBackupDate(latest.createdAt) })
+							: status
+								? m.backup_none_yet()
+								: null}
+					</p>
+				</div>
+
+				{error && <p className="text-sm text-destructive">{error}</p>}
+
+				{status && status.backups.length > 0 && (
+					<div className="grid gap-2">
+						<h3 className="text-sm font-medium">
+							{m.backup_list_title({ count: status.backups.length })}
+						</h3>
+						<ul className="divide-y rounded-md border">
+							{status.backups.slice(0, SHOWN_BACKUPS).map((backup) => (
+								<li
+									key={backup.path}
+									className="flex items-center justify-between gap-4 px-3 py-2 text-sm"
+								>
+									<span>
+										{formatBackupDate(backup.createdAt)}
+										<span className="ml-2 text-xs text-muted-foreground">
+											{formatSize(backup.size)}
+										</span>
+									</span>
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => setRestoring(backup)}
+									>
+										<History />
+										{m.backup_restore()}
+									</Button>
+								</li>
+							))}
+						</ul>
+					</div>
+				)}
+			</CardContent>
+
+			<Dialog
+				open={restoring !== null}
+				onOpenChange={(open) => {
+					if (!open) setRestoring(null);
+				}}
+			>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>
+							{m.backup_restore_title({
+								date: restoring ? formatBackupDate(restoring.createdAt) : "",
+							})}
+						</DialogTitle>
+						<DialogDescription>{m.backup_restore_body()}</DialogDescription>
+					</DialogHeader>
+					{error && <p className="text-sm text-destructive">{error}</p>}
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setRestoring(null)}>
+							{m.category_cancel()}
+						</Button>
+						<Button onClick={confirmRestore} disabled={restore.isPending}>
+							<History />
+							{m.backup_restore_confirm()}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</Card>
 	);
 }

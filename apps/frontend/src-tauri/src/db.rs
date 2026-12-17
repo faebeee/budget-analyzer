@@ -49,7 +49,7 @@ CREATE TABLE setting (
 "#,
 ];
 
-fn is_permission_denied(error: &std::io::Error) -> bool {
+pub(crate) fn is_permission_denied(error: &std::io::Error) -> bool {
     // EACCES maps to PermissionDenied; macOS privacy protection (TCC) on
     // folders like ~/Library/CloudStorage returns EPERM, which Rust doesn't map.
     error.kind() == std::io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(1)

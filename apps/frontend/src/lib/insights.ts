@@ -3,7 +3,12 @@ import type { Cadence, MonthInsights, RecurringPayment } from "#/api/insights";
 import { formatCurrency } from "#/lib/format";
 import { m } from "#/paraglide/messages";
 
-export type InsightKind = "spike" | "price" | "stopped" | "duplicate";
+export type InsightKind =
+	| "spike"
+	| "forecast"
+	| "price"
+	| "stopped"
+	| "duplicate";
 
 export interface Insight {
 	/** Stable across reloads, so "done" can be remembered. */
@@ -26,6 +31,9 @@ const PERIODS_PER_YEAR: Record<Cadence, number> = {
 	monthly: 12,
 	yearly: 1,
 };
+
+/** A category is only flagged once the forecast overshoots by this much. */
+const MIN_FORECAST_OVERSHOOT = 10;
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
 	day: "numeric",
@@ -50,6 +58,8 @@ export function insightKindLabel(kind: InsightKind): string {
 	switch (kind) {
 		case "spike":
 			return m.insight_kind_spike();
+		case "forecast":
+			return m.insight_kind_forecast();
 		case "price":
 			return m.insight_kind_price();
 		case "stopped":
@@ -81,6 +91,41 @@ export function buildInsights(data: MonthInsights): Insight[] {
 			yearlySaving: (spike.spent - spike.baseline) * 12,
 			onceAmount: null,
 			link: { to: "/category/$categoryId", categoryId: spike.categoryId },
+		});
+	}
+
+	for (const category of data.forecast?.categories ?? []) {
+		const over = category.projected - category.monthlyLimit;
+		if (
+			category.monthlyLimit <= 0 ||
+			category.spent > category.monthlyLimit ||
+			over < MIN_FORECAST_OVERSHOOT
+		) {
+			continue;
+		}
+		insights.push({
+			id: `forecast:${data.month}:${category.categoryId}`,
+			kind: "forecast",
+			title: m.insight_forecast_title({
+				category: category.categoryName,
+				amount: formatCurrency(over),
+			}),
+			body:
+				category.expectedBills > 0
+					? m.insight_forecast_body_bills({
+							spent: formatCurrency(category.spent),
+							limit: formatCurrency(category.monthlyLimit),
+							bills: formatCurrency(category.expectedBills),
+							projected: formatCurrency(category.projected),
+						})
+					: m.insight_forecast_body({
+							spent: formatCurrency(category.spent),
+							limit: formatCurrency(category.monthlyLimit),
+							projected: formatCurrency(category.projected),
+						}),
+			yearlySaving: null,
+			onceAmount: over,
+			link: { to: "/category/$categoryId", categoryId: category.categoryId },
 		});
 	}
 

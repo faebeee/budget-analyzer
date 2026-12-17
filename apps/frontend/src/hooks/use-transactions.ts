@@ -1,6 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import {
 	type CreateTransactionInput,
+	type TransactionSearch,
 	transactionsApi,
 	type UpdateTransactionInput,
 } from "#/api/transactions";
@@ -15,6 +21,19 @@ export function useTransactions(month?: string) {
 	return useQuery({
 		queryKey: transactionsQueryKey(month),
 		queryFn: () => transactionsApi.list(month),
+	});
+}
+
+/** Lives under `transactions`, so edits elsewhere refresh the results. */
+export function useTransactionSearch(
+	filter: TransactionSearch,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: ["transactions", "search", filter] as const,
+		queryFn: () => transactionsApi.search(filter),
+		placeholderData: keepPreviousData,
+		enabled,
 	});
 }
 

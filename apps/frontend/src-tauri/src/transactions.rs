@@ -7,7 +7,7 @@ use crate::dates::{self, now_storage, parse_input_date, to_storage};
 use crate::error::{AppError, AppResult};
 use crate::models::{
     from_cents, to_cents, CreateTransactionInput, SuggestedCategory, Transaction,
-    UpdateTransactionInput,
+    TransactionSearch, TransactionSearchResult, UpdateTransactionInput,
 };
 use crate::trigram;
 
@@ -56,6 +56,120 @@ pub fn list_between(
     ))?;
     let rows = stmt.query_map(params![start, end, is_yearly], from_row)?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+const DEFAULT_SEARCH_LIMIT: usize = 300;
+const MAX_SEARCH_LIMIT: usize = 2000;
+
+fn search_date(value: &Option<String>, end: bool) -> AppResult<Option<String>> {
+    let Some(value) = value.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let date = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .map_err(|_| AppError::BadRequest(format!("Invalid date: {value}")))?;
+    // The end bound is exclusive in SQL: the day after `to`.
+    let date = if end {
+        date + chrono::Days::new(1)
+    } else {
+        date
+    };
+    Ok(Some(to_storage(
+        date.and_hms_opt(0, 0, 0).expect("midnight is valid"),
+    )))
+}
+
+/// All transactions matching `filter`, newest first. Dates are filtered in
+/// SQL; text matching happens here, so it is case-insensitive for every
+/// alphabet (SQLite's LIKE only folds ASCII).
+pub fn search(conn: &Connection, filter: TransactionSearch) -> AppResult<TransactionSearchResult> {
+    let from = search_date(&filter.from, false)?;
+    let to = search_date(&filter.to, true)?;
+    let mut stmt = conn.prepare(&format!(
+        "{SELECT} WHERE (?1 IS NULL OR t.date >= ?1) AND (?2 IS NULL OR t.date < ?2)
+         ORDER BY t.date DESC, t.id DESC"
+    ))?;
+    let all: Vec<Transaction> = stmt
+        .query_map(params![from, to], from_row)?
+        .collect::<Result<_, _>>()?;
+
+    let words: Vec<String> = filter
+        .text
+        .as_deref()
+        .unwrap_or_default()
+        .to_lowercase()
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    let any_category = filter.category_ids.is_empty() && !filter.uncategorized;
+    let min = filter
+        .min_amount
+        .filter(|v| v.is_finite())
+        .map(|v| to_cents(v.abs()));
+    let max = filter
+        .max_amount
+        .filter(|v| v.is_finite())
+        .map(|v| to_cents(v.abs()));
+
+    let matches = |t: &Transaction| -> bool {
+        let cents = to_cents(t.amount);
+        match filter.direction.as_deref() {
+            Some("out") if cents >= 0 => return false,
+            Some("in") if cents <= 0 => return false,
+            _ => {}
+        }
+        if min.is_some_and(|min| cents.abs() < min) || max.is_some_and(|max| cents.abs() > max) {
+            return false;
+        }
+        if !any_category {
+            let in_category = match &t.category {
+                Some(c) => filter.category_ids.contains(&c.id),
+                None => filter.uncategorized,
+            };
+            if !in_category {
+                return false;
+            }
+        }
+        if words.is_empty() {
+            return true;
+        }
+        let haystack = format!(
+            "{} {} {:.2}",
+            t.description.to_lowercase(),
+            t.category
+                .as_ref()
+                .map(|c| c.name.to_lowercase())
+                .unwrap_or_default(),
+            t.amount.abs()
+        );
+        words.iter().all(|w| haystack.contains(w.as_str()))
+    };
+
+    let limit = filter
+        .limit
+        .unwrap_or(DEFAULT_SEARCH_LIMIT)
+        .clamp(1, MAX_SEARCH_LIMIT);
+    let mut result = TransactionSearchResult {
+        transactions: Vec::new(),
+        total: 0,
+        money_out: 0.0,
+        money_in: 0.0,
+    };
+    let (mut out_cents, mut in_cents) = (0i64, 0i64);
+    for t in all.into_iter().filter(|t| matches(t)) {
+        let cents = to_cents(t.amount);
+        if cents < 0 {
+            out_cents -= cents;
+        } else {
+            in_cents += cents;
+        }
+        result.total += 1;
+        if result.transactions.len() < limit {
+            result.transactions.push(t);
+        }
+    }
+    result.money_out = from_cents(out_cents);
+    result.money_in = from_cents(in_cents);
+    Ok(result)
 }
 
 pub fn list(conn: &Connection, month: Option<String>) -> AppResult<Vec<Transaction>> {
@@ -172,21 +286,19 @@ pub fn remove(conn: &Connection, id: i64) -> AppResult<Transaction> {
     Ok(transaction)
 }
 
-pub fn exists_by_composite(
+/// How many stored transactions have exactly this date, description and amount.
+pub fn count_by_composite(
     conn: &Connection,
     date: &str,
     description: &str,
     amount_cents: i64,
-) -> AppResult<bool> {
-    let found: Option<i64> = conn
-        .query_row(
-            r#"SELECT 1 FROM "transaction"
-               WHERE date = ?1 AND description = ?2 AND amount_cents = ?3 LIMIT 1"#,
-            params![date, description, amount_cents],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(found.is_some())
+) -> AppResult<i64> {
+    Ok(conn.query_row(
+        r#"SELECT count(*) FROM "transaction"
+           WHERE date = ?1 AND description = ?2 AND amount_cents = ?3"#,
+        params![date, description, amount_cents],
+        |r| r.get(0),
+    )?)
 }
 
 /// Inserts an uncategorized transaction from a CSV import.
@@ -341,6 +453,95 @@ mod tests {
 
         remove(&conn, a.id).unwrap();
         assert!(matches!(get(&conn, a.id), Err(AppError::NotFound(_))));
+    }
+
+    #[test]
+    fn searches_across_months_with_filters() {
+        let conn = open_in_memory();
+        let food = category(&conn, "Lebensmittel");
+        let rent = category(&conn, "Rent");
+        tx(&conn, "2025-11-03", -42.5, "MIGROS Zürich", Some(food));
+        tx(&conn, "2026-01-10", -12.0, "Migros Bahnhof", Some(food));
+        tx(&conn, "2026-01-31", -1850.0, "Rent January", Some(rent));
+        tx(&conn, "2026-02-01", 6200.0, "Salary", None);
+        tx(&conn, "2026-02-02", -9.9, "Kiosk", None);
+
+        let search_for = |filter: TransactionSearch| search(&conn, filter).unwrap();
+
+        // Text: case-insensitive, all words, also matches the category name.
+        let r = search_for(TransactionSearch {
+            text: Some("migros".into()),
+            ..Default::default()
+        });
+        assert_eq!(r.total, 2);
+        assert_eq!(r.transactions[0].description, "Migros Bahnhof");
+        assert_eq!(r.money_out, 54.5);
+        assert_eq!(
+            search_for(TransactionSearch {
+                text: Some("ZÜRICH migros".into()),
+                ..Default::default()
+            })
+            .total,
+            1
+        );
+        assert_eq!(
+            search_for(TransactionSearch {
+                text: Some("lebensmittel".into()),
+                ..Default::default()
+            })
+            .total,
+            2
+        );
+        assert_eq!(
+            search_for(TransactionSearch {
+                text: Some("1850.00".into()),
+                ..Default::default()
+            })
+            .total,
+            1
+        );
+
+        // Category or uncategorized, direction, amount and date bounds.
+        let r = search_for(TransactionSearch {
+            category_ids: vec![rent],
+            uncategorized: true,
+            direction: Some("out".into()),
+            ..Default::default()
+        });
+        let found: Vec<_> = r
+            .transactions
+            .iter()
+            .map(|t| t.description.as_str())
+            .collect();
+        assert_eq!(found, vec!["Kiosk", "Rent January"]);
+        let r = search_for(TransactionSearch {
+            min_amount: Some(10.0),
+            max_amount: Some(50.0),
+            ..Default::default()
+        });
+        assert_eq!(r.total, 2);
+        let r = search_for(TransactionSearch {
+            from: Some("2026-01-31".into()),
+            to: Some("2026-02-01".into()),
+            ..Default::default()
+        });
+        assert_eq!(r.total, 2);
+        assert_eq!((r.money_out, r.money_in), (1850.0, 6200.0));
+
+        // The limit caps the list, not the totals.
+        let r = search_for(TransactionSearch {
+            limit: Some(1),
+            ..Default::default()
+        });
+        assert_eq!((r.transactions.len(), r.total), (1, 5));
+        assert!(search(
+            &conn,
+            TransactionSearch {
+                from: Some("31.01.2026".into()),
+                ..Default::default()
+            }
+        )
+        .is_err());
     }
 
     #[test]

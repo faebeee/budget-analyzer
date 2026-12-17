@@ -111,6 +111,41 @@ pub struct UpdateTransactionInput {
     pub is_yearly: Option<bool>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionSearch {
+    /// Words that must all appear in the description or category name (or
+    /// the amount, e.g. "12.50").
+    pub text: Option<String>,
+    /// Any of these categories…
+    #[serde(default)]
+    pub category_ids: Vec<i64>,
+    /// …or no category.
+    #[serde(default)]
+    pub uncategorized: bool,
+    /// "out" (negative amounts) or "in" (positive); anything else: both.
+    pub direction: Option<String>,
+    /// Bounds on the amount's size, ignoring its sign.
+    pub min_amount: Option<f64>,
+    pub max_amount: Option<f64>,
+    /// `YYYY-MM-DD`, both inclusive.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionSearchResult {
+    /// The newest matches, up to the limit.
+    pub transactions: Vec<Transaction>,
+    /// How many transactions match in all.
+    pub total: usize,
+    /// Sums over all matches (money out as a positive number).
+    pub money_out: f64,
+    pub money_in: f64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestedCategory {

@@ -325,7 +325,9 @@ function InsightCard({
 				<span
 					className={cn(
 						"rounded-full px-3 py-1 text-xs font-bold tracking-[0.06em] uppercase",
-						insight.kind === "spike" || insight.kind === "duplicate"
+						insight.kind === "spike" ||
+							insight.kind === "duplicate" ||
+							insight.kind === "forecast"
 							? "bg-expense text-background"
 							: "bg-secondary text-secondary-foreground",
 					)}
@@ -412,7 +414,17 @@ function RecurringTable({
 			<TileHeader
 				id="recurring"
 				title={m.recurring_title()}
-				aside={m.recurring_total({ amount: formatCurrencyRounded(total) })}
+				aside={
+					<span className="flex flex-wrap items-baseline gap-x-4">
+						{m.recurring_total({ amount: formatCurrencyRounded(total) })}
+						<Link
+							to="/subscriptions"
+							className="font-medium text-foreground underline-offset-4 hover:underline"
+						>
+							{m.recurring_open_subscriptions()}
+						</Link>
+					</span>
+				}
 				className="mb-3"
 			/>
 			{rows.length === 0 ? (

@@ -5,14 +5,15 @@
 use tauri::State;
 
 use crate::analytics::{self, MonthlyAnalytics, YearlyAnalytics};
+use crate::backup::{self, BackupInfo, BackupStatus, UpdateBackupSettingsInput};
 use crate::categories;
 use crate::csv_import::{self, ImportConfig, ImportResult, PersistResult};
 use crate::db;
 use crate::error::{AppError, AppResult};
-use crate::insights::{self, MonthInsights};
+use crate::insights::{self, MonthInsights, Subscription};
 use crate::models::{
     Category, CreateCategoryInput, CreateTransactionInput, SuggestedCategory, Transaction,
-    UpdateCategoryInput, UpdateTransactionInput,
+    TransactionSearch, TransactionSearchResult, UpdateCategoryInput, UpdateTransactionInput,
 };
 use crate::pg_import::{self, PostgresConfig, PostgresImportResult};
 use crate::settings::{self, Settings, UpdateSettingsInput};
@@ -239,6 +240,14 @@ pub fn list_transactions(
 }
 
 #[tauri::command(async)]
+pub fn search_transactions(
+    vault: State<Vault>,
+    filter: TransactionSearch,
+) -> AppResult<TransactionSearchResult> {
+    vault.with_conn(|c| transactions::search(c, filter))
+}
+
+#[tauri::command(async)]
 pub fn list_transaction_months(vault: State<Vault>) -> AppResult<Vec<String>> {
     vault.with_conn(|c| transactions::available_months(c))
 }
@@ -302,13 +311,28 @@ pub fn month_insights(vault: State<Vault>, month: Option<String>) -> AppResult<M
     vault.with_conn(|c| insights::month(c, month))
 }
 
+#[tauri::command(async)]
+pub fn list_subscriptions(vault: State<Vault>) -> AppResult<Vec<Subscription>> {
+    vault.with_conn(|c| insights::subscriptions(c))
+}
+
+/// Marks a recurring payment as "not a subscription" (or undoes that).
+#[tauri::command(async)]
+pub fn set_recurring_ignored(vault: State<Vault>, key: String, ignored: bool) -> AppResult<()> {
+    vault.with_conn(|c| settings::set_recurring_ignored(c, &key, ignored))
+}
+
 // ---------------------------------------------------------------------------
 // CSV import
 // ---------------------------------------------------------------------------
 
 #[tauri::command(async)]
-pub fn import_preview(content: String, config: ImportConfig) -> AppResult<ImportResult> {
-    csv_import::parse(&content, &config)
+pub fn import_preview(
+    vault: State<Vault>,
+    content: String,
+    config: ImportConfig,
+) -> AppResult<ImportResult> {
+    vault.with_conn(|c| csv_import::preview(c, &content, &config))
 }
 
 #[tauri::command(async)]
@@ -332,4 +356,101 @@ pub fn get_settings(vault: State<Vault>) -> AppResult<Settings> {
 #[tauri::command(async)]
 pub fn update_settings(vault: State<Vault>, input: UpdateSettingsInput) -> AppResult<Settings> {
     vault.with_conn(|c| settings::update(c, input))
+}
+
+// ---------------------------------------------------------------------------
+// Backups
+// ---------------------------------------------------------------------------
+
+/// Runs `f` with the open database's path while holding the database lock,
+/// so no write can happen during a backup or restore.
+fn with_open_path<T>(
+    vault: &Vault,
+    f: impl FnOnce(&mut Option<OpenDatabase>, std::path::PathBuf) -> AppResult<T>,
+) -> AppResult<T> {
+    let mut guard = vault
+        .db
+        .lock()
+        .map_err(|_| AppError::Other("State poisoned".into()))?;
+    let path = guard.as_ref().ok_or(AppError::Locked)?.path.clone();
+    f(&mut guard, path)
+}
+
+fn backup_folder(
+    vault: &Vault,
+    path: &std::path::Path,
+) -> AppResult<(std::path::PathBuf, usize, bool)> {
+    let settings = backup::settings_for(&vault.config_dir()?, path);
+    let folder = backup::resolve_folder(&vault.data_dir()?, path, &settings);
+    Ok((folder, settings.keep, settings.enabled))
+}
+
+#[tauri::command(async)]
+pub fn backup_status(vault: State<Vault>) -> AppResult<BackupStatus> {
+    with_open_path(&vault, |_, path| {
+        backup::status(&vault.data_dir()?, &vault.config_dir()?, &path)
+    })
+}
+
+#[tauri::command(async)]
+pub fn backup_now(vault: State<Vault>) -> AppResult<BackupInfo> {
+    with_open_path(&vault, |_, path| {
+        let (folder, keep, _) = backup_folder(&vault, &path)?;
+        backup::create(&path, &folder, keep, backup::now())
+    })
+}
+
+/// Makes the daily automatic backup, if it is on and due.
+#[tauri::command(async)]
+pub fn backup_if_due(vault: State<Vault>) -> AppResult<Option<BackupInfo>> {
+    with_open_path(&vault, |_, path| {
+        let (folder, keep, enabled) = backup_folder(&vault, &path)?;
+        let now = backup::now();
+        if !enabled || !backup::is_due(&backup::list(&folder, &path)?, now) {
+            return Ok(None);
+        }
+        backup::create(&path, &folder, keep, now).map(Some)
+    })
+}
+
+#[tauri::command(async)]
+pub fn update_backup_settings(
+    vault: State<Vault>,
+    input: UpdateBackupSettingsInput,
+) -> AppResult<BackupStatus> {
+    with_open_path(&vault, |_, path| {
+        let config_dir = vault.config_dir()?;
+        backup::update_settings(&config_dir, &path, input)?;
+        backup::status(&vault.data_dir()?, &config_dir, &path)
+    })
+}
+
+/// Replaces the database file with a backup. The current file is backed up
+/// first, then the database is locked: the restored file opens with the
+/// password it had when the backup was made.
+#[tauri::command(async)]
+pub fn restore_backup(vault: State<Vault>, backup_path: String) -> AppResult<DatabaseStatus> {
+    with_open_path(&vault, |db, path| {
+        let (folder, keep, _) = backup_folder(&vault, &path)?;
+        let source = backup::find(&folder, &path, &backup_path)?;
+        let file_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        // Copy first: the safety backup below may rotate the chosen one away.
+        let staged = path.with_file_name(format!("{file_name}.restoring"));
+        std::fs::copy(&source.path, &staged)?;
+        if let Err(e) = backup::create(&path, &folder, keep.max(2), backup::now()) {
+            let _ = std::fs::remove_file(&staged);
+            return Err(e);
+        }
+        // Close the connection before replacing the file under it.
+        *db = None;
+        if let Err(e) = std::fs::rename(&staged, &path) {
+            let _ = std::fs::remove_file(&staged);
+            return Err(e.into());
+        }
+        Ok(())
+    })?;
+    status(&vault)
 }

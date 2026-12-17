@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { MonthlyAnalyticsCategory } from "#/api/analytics";
 import { CategoryType } from "#/api/categories";
+import type { CategoryForecast, MonthForecast } from "#/api/insights";
 import { formatCurrency } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
@@ -35,10 +36,16 @@ const FILL_COLOR: Record<EnvelopeState, string> = {
 export function BudgetEnvelopes({
 	categories,
 	onSelect,
+	forecast,
 }: {
 	categories: MonthlyAnalyticsCategory[];
 	onSelect: (category: MonthlyAnalyticsCategory) => void;
+	/** For a month in progress: where each category is heading. */
+	forecast?: MonthForecast | null;
 }) {
+	const forecasts = new Map(
+		(forecast?.categories ?? []).map((f) => [f.categoryId, f]),
+	);
 	const expenses = categories.filter(
 		(category) => category.type === CategoryType.Expense,
 	);
@@ -52,7 +59,12 @@ export function BudgetEnvelopes({
 				<ul className="-mx-3 grid gap-x-10 @2xl:grid-cols-2">
 					{expenses.map((category, index) => (
 						<li key={category.id}>
-							<Envelope category={category} index={index} onSelect={onSelect} />
+							<Envelope
+								category={category}
+								index={index}
+								onSelect={onSelect}
+								forecast={forecasts.get(category.id)}
+							/>
 						</li>
 					))}
 				</ul>
@@ -84,17 +96,36 @@ export function BudgetEnvelopes({
 	);
 }
 
+/** Below this, nothing more is expected and no forecast is shown. */
+const MIN_FORECAST_GAP = 1;
+
 function Envelope({
 	category,
 	index,
 	onSelect,
+	forecast,
 }: {
 	category: MonthlyAnalyticsCategory;
 	index: number;
 	onSelect: (category: MonthlyAnalyticsCategory) => void;
+	forecast?: CategoryForecast;
 }) {
 	const state = envelopeState(category);
 	const { spent, monthlyLimit } = category;
+	const projected =
+		forecast && forecast.projected - spent >= MIN_FORECAST_GAP
+			? forecast.projected
+			: null;
+	const headingOver =
+		projected !== null &&
+		monthlyLimit > 0 &&
+		state !== "over" &&
+		projected > monthlyLimit;
+	// Where the month-end estimate sits on the track, while under the limit.
+	const projectedMark =
+		projected !== null && monthlyLimit > 0 && state !== "over"
+			? Math.min((projected / monthlyLimit) * 100, 100)
+			: null;
 
 	// Share of the track filled by the budget, and where the limit sits.
 	const filled =
@@ -156,6 +187,17 @@ function Envelope({
 						/>
 					</>
 				)}
+				{projectedMark !== null && (
+					<span
+						className="fade-in absolute inset-y-0 w-1 -translate-x-1/2 rounded-full border border-card"
+						style={{
+							...motion,
+							left: `${projectedMark}%`,
+							background: headingOver ? "var(--caution)" : "var(--foreground)",
+							opacity: headingOver ? 1 : 0.35,
+						}}
+					/>
+				)}
 			</span>
 
 			<span className="text-xs text-muted-foreground tabular-nums">
@@ -179,6 +221,24 @@ function Envelope({
 									amount: formatCurrency(monthlyLimit - spent),
 								})}
 			</span>
+			{projected !== null && (
+				<span className="col-span-2 -mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+					{headingOver && (
+						<span
+							aria-hidden="true"
+							className="size-2 shrink-0 rounded-full bg-caution"
+						/>
+					)}
+					<span className={cn(headingOver && "font-medium text-foreground")}>
+						{headingOver
+							? m.forecast_heading_over({
+									amount: formatCurrency(projected),
+									over: formatCurrency(projected - monthlyLimit),
+								})
+							: m.forecast_heading({ amount: formatCurrency(projected) })}
+					</span>
+				</span>
+			)}
 		</button>
 	);
 }

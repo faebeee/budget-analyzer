@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useEffectEvent } from "react";
 import { Button } from "#/components/ui/button";
 import {
 	Select,
@@ -7,6 +8,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
+import { isOverlayOpen, isTyping } from "#/lib/commands";
 import { m } from "#/paraglide/messages";
 
 /**
@@ -31,6 +33,28 @@ export function PeriodStepper({
 	const older = index >= 0 ? options[index + 1] : undefined;
 	const newer = index > 0 ? options[index - 1] : undefined;
 
+	// ⌥← / ⌥→ (Alt elsewhere) step to the older or newer period.
+	const step = useEffectEvent((event: KeyboardEvent) => {
+		if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) {
+			return;
+		}
+		if (isTyping(event.target) || isOverlayOpen()) return;
+		const target =
+			event.key === "ArrowLeft"
+				? older
+				: event.key === "ArrowRight"
+					? newer
+					: undefined;
+		if (!target) return;
+		event.preventDefault();
+		onChange(target);
+	});
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => step(event);
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+
 	return (
 		<div className="inline-flex items-center gap-0.5 rounded-full border bg-card p-1 shadow-xs">
 			<Button
@@ -39,6 +63,7 @@ export function PeriodStepper({
 				className="size-8 rounded-full"
 				disabled={!older}
 				aria-label={m.period_previous()}
+				aria-keyshortcuts="Alt+ArrowLeft"
 				onClick={() => older && onChange(older)}
 			>
 				<ChevronLeft />
@@ -64,6 +89,7 @@ export function PeriodStepper({
 				className="size-8 rounded-full"
 				disabled={!newer}
 				aria-label={m.period_next()}
+				aria-keyshortcuts="Alt+ArrowRight"
 				onClick={() => newer && onChange(newer)}
 			>
 				<ChevronRight />

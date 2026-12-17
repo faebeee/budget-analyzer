@@ -16,6 +16,8 @@ export interface ParsedTransaction {
 	date: string;
 	description: string;
 	amount: number;
+	/** Already in the database: importing skips it. */
+	duplicate: boolean;
 }
 
 export interface SkippedRow {

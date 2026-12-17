@@ -6,15 +6,17 @@
 //! count, and money out is a negative amount. Yearly transactions are left out
 //! of the daily figures because analytics spreads them over the whole year.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::{Datelike, Days, Local, Months, NaiveDate};
 use rusqlite::Connection;
 use serde::Serialize;
 
+use crate::analytics;
 use crate::dates;
 use crate::error::{AppError, AppResult};
 use crate::models::{to_cents, CategoryType, Transaction};
+use crate::settings;
 use crate::transactions;
 
 /// How far back the history is searched for recurring payments.
@@ -44,7 +46,14 @@ pub struct DaySpend {
     pub income: f64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
+pub struct PricePoint {
+    /// First charge at this price (`YYYY-MM-DD`).
+    pub date: String,
+    pub amount: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecurringPayment {
     /// Normalized description that groups the occurrences.
@@ -65,6 +74,46 @@ pub struct RecurringPayment {
     pub yearly_cost: f64,
     /// The next charge is well past due: the payment may have stopped.
     pub overdue: bool,
+    /// Every price it has had, oldest first.
+    pub price_history: Vec<PricePoint>,
+}
+
+/// A recurring payment on the Subscriptions page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Subscription {
+    #[serde(flatten)]
+    pub payment: RecurringPayment,
+    /// Marked "not a subscription": hidden everywhere else.
+    pub ignored: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryForecast {
+    pub category_id: i64,
+    pub category_name: String,
+    pub monthly_limit: f64,
+    /// Spent so far, as the monthly analytics count it.
+    pub spent: f64,
+    /// Recurring payments still expected this month.
+    pub expected_bills: f64,
+    /// Day-to-day spending expected for the rest of the month.
+    pub expected_flexible: f64,
+    pub projected: f64,
+}
+
+/// Where the month is heading, for a month in progress.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthForecast {
+    pub remaining_days: u32,
+    pub spent: f64,
+    pub expected_bills: f64,
+    pub expected_flexible: f64,
+    pub projected: f64,
+    /// Every expense category, in the order of the monthly analytics.
+    pub categories: Vec<CategoryForecast>,
 }
 
 #[derive(Debug, Serialize)]
@@ -106,6 +155,8 @@ pub struct MonthInsights {
     pub recurring: Vec<RecurringPayment>,
     pub spikes: Vec<SpendingSpike>,
     pub duplicates: Vec<DuplicateCharge>,
+    /// Only for the current month, while it is in progress.
+    pub forecast: Option<MonthForecast>,
 }
 
 fn invalid_month(month: &str) -> AppError {
@@ -149,6 +200,10 @@ pub fn normalize_description(description: &str) -> String {
         .filter(|word| word.chars().count() > 1)
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn round_cents(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
 }
 
 fn median(values: &mut [f64]) -> f64 {
@@ -244,6 +299,19 @@ fn detect_recurring(list: &[Transaction], reference: NaiveDate) -> Vec<Recurring
             Cadence::Monthly => (last_date + Months::new(1), 10),
             Cadence::Yearly => (last_date + Months::new(12), 30),
         };
+        let mut price_history: Vec<PricePoint> = Vec::new();
+        for (date, t) in &dated {
+            let amount = t.amount.abs();
+            if price_history
+                .last()
+                .is_none_or(|p| to_cents(p.amount) != to_cents(amount))
+            {
+                price_history.push(PricePoint {
+                    date: date.format("%Y-%m-%d").to_string(),
+                    amount,
+                });
+            }
+        }
         let last_amount = amounts.pop().unwrap_or_default();
         // The amount before the latest price change, if the price ever changed.
         let previous_amount = amounts
@@ -268,8 +336,9 @@ fn detect_recurring(list: &[Transaction], reference: NaiveDate) -> Vec<Recurring
             next_date: next.format("%Y-%m-%d").to_string(),
             last_amount,
             previous_amount,
-            yearly_cost: (yearly_cost * 100.0).round() / 100.0,
+            yearly_cost: round_cents(yearly_cost),
             overdue: reference > next + Days::new(grace),
+            price_history,
         });
     }
 
@@ -279,11 +348,7 @@ fn detect_recurring(list: &[Transaction], reference: NaiveDate) -> Vec<Recurring
 
 /// Expense categories spending faster than in the previous months, compared
 /// day for day: by the 16th, against what was spent by the 16th before.
-fn detect_spikes(
-    list: &[Transaction],
-    first: NaiveDate,
-    reference_day: u32,
-) -> Vec<SpendingSpike> {
+fn detect_spikes(list: &[Transaction], first: NaiveDate, reference_day: u32) -> Vec<SpendingSpike> {
     if reference_day == 0 {
         return Vec::new();
     }
@@ -377,6 +442,149 @@ fn detect_duplicates(list: &[Transaction], first: NaiveDate) -> Vec<DuplicateCha
     duplicates
 }
 
+fn next_charge(date: NaiveDate, cadence: Cadence) -> NaiveDate {
+    match cadence {
+        Cadence::Weekly => date + Days::new(7),
+        Cadence::Monthly => date + Months::new(1),
+        Cadence::Yearly => date + Months::new(12),
+    }
+}
+
+/// Spent so far, plus the recurring payments still due this month, plus
+/// day-to-day spending for the remaining days. The day-to-day pace blends
+/// this month's pace with the last three months': early in the month a few
+/// days say little, so the history weighs more; by the end it is all this
+/// month. Payments found to be recurring are left out of that pace, since
+/// they are counted as bills.
+#[allow(clippy::too_many_arguments)]
+fn forecast(
+    conn: &Connection,
+    month: &str,
+    history: &[Transaction],
+    recurring: &[RecurringPayment],
+    first: NaiveDate,
+    reference: NaiveDate,
+    reference_day: u32,
+    length: u32,
+) -> AppResult<Option<MonthForecast>> {
+    if reference_day == 0 || reference_day >= length {
+        return Ok(None);
+    }
+    let last = first + Days::new(u64::from(length - 1));
+    let remaining_days = length - reference_day;
+    let analytics = analytics::monthly(conn, Some(month.to_string()))?;
+    let expense_ids: HashSet<i64> = analytics
+        .categories
+        .iter()
+        .filter(|c| c.category_type == CategoryType::Expense)
+        .map(|c| c.id)
+        .collect();
+
+    let mut bills: HashMap<i64, f64> = HashMap::new();
+    for payment in recurring.iter().filter(|p| !p.overdue) {
+        let Some(category_id) = payment.category_id.filter(|id| expense_ids.contains(id)) else {
+            continue;
+        };
+        let Ok(mut next) = NaiveDate::parse_from_str(&payment.next_date, "%Y-%m-%d") else {
+            continue;
+        };
+        while next <= last {
+            *bills.entry(category_id).or_default() += payment.last_amount;
+            next = next_charge(next, payment.cadence);
+        }
+    }
+
+    let recurring_keys: HashSet<&str> = recurring.iter().map(|p| p.key.as_str()).collect();
+    let baseline_start = first - Months::new(SPIKE_BASELINE_MONTHS);
+    let mut current: HashMap<i64, f64> = HashMap::new();
+    let mut past: HashMap<i64, f64> = HashMap::new();
+    let mut past_months: BTreeSet<NaiveDate> = BTreeSet::new();
+    for t in history {
+        let Some(date) = date_of(t) else { continue };
+        let in_baseline = date >= baseline_start && date < first;
+        if in_baseline {
+            past_months.insert(date.with_day(1).expect("day 1 exists"));
+        }
+        let Some(category) = t.category.as_ref().filter(|c| expense_ids.contains(&c.id)) else {
+            continue;
+        };
+        if t.is_yearly
+            || t.amount >= 0.0
+            || recurring_keys.contains(normalize_description(&t.description).as_str())
+        {
+            continue;
+        }
+        if date >= first && date <= reference {
+            *current.entry(category.id).or_default() += t.amount.abs();
+        } else if in_baseline {
+            *past.entry(category.id).or_default() += t.amount.abs();
+        }
+    }
+    let past_days: u32 = past_months.iter().map(|m| days_in(*m)).sum();
+    let weight = f64::from(reference_day) / f64::from(length);
+
+    let mut result = MonthForecast {
+        remaining_days,
+        spent: 0.0,
+        expected_bills: 0.0,
+        expected_flexible: 0.0,
+        projected: 0.0,
+        categories: Vec::new(),
+    };
+    for category in analytics
+        .categories
+        .iter()
+        .filter(|c| c.category_type == CategoryType::Expense)
+    {
+        let spent = category.spent.abs();
+        let pace_now = current.get(&category.id).copied().unwrap_or(0.0) / f64::from(reference_day);
+        let pace = if past_days > 0 {
+            let pace_before = past.get(&category.id).copied().unwrap_or(0.0) / f64::from(past_days);
+            weight * pace_now + (1.0 - weight) * pace_before
+        } else {
+            pace_now
+        };
+        let expected_flexible = round_cents(pace * f64::from(remaining_days));
+        let expected_bills = round_cents(bills.get(&category.id).copied().unwrap_or(0.0));
+        let projected = round_cents(spent + expected_bills + expected_flexible);
+        result.spent += spent;
+        result.expected_bills += expected_bills;
+        result.expected_flexible += expected_flexible;
+        result.categories.push(CategoryForecast {
+            category_id: category.id,
+            category_name: category.name.clone(),
+            monthly_limit: category.monthly_limit,
+            spent: round_cents(spent),
+            expected_bills,
+            expected_flexible,
+            projected,
+        });
+    }
+    result.spent = round_cents(result.spent);
+    result.expected_bills = round_cents(result.expected_bills);
+    result.expected_flexible = round_cents(result.expected_flexible);
+    result.projected = round_cents(result.spent + result.expected_bills + result.expected_flexible);
+    Ok(Some(result))
+}
+
+/// Every recurring payment found in the last 400 days, including the ones
+/// marked "not a subscription" (flagged, so they can be brought back).
+pub fn subscriptions(conn: &Connection) -> AppResult<Vec<Subscription>> {
+    subscriptions_at(conn, Local::now().date_naive())
+}
+
+pub fn subscriptions_at(conn: &Connection, today: NaiveDate) -> AppResult<Vec<Subscription>> {
+    let history = between(conn, today - Days::new(RECURRING_LOOKBACK_DAYS), today)?;
+    let ignored = settings::ignored_recurring(conn)?;
+    Ok(detect_recurring(&history, today)
+        .into_iter()
+        .map(|payment| Subscription {
+            ignored: ignored.contains(&payment.key),
+            payment,
+        })
+        .collect())
+}
+
 pub fn month(conn: &Connection, month: Option<String>) -> AppResult<MonthInsights> {
     month_at(conn, month, Local::now().date_naive())
 }
@@ -410,6 +618,22 @@ pub fn month_at(
         .cloned()
         .collect();
 
+    let ignored = settings::ignored_recurring(conn)?;
+    let recurring: Vec<RecurringPayment> = detect_recurring(&up_to_reference, reference)
+        .into_iter()
+        .filter(|p| !ignored.contains(&p.key))
+        .collect();
+    let forecast = forecast(
+        conn,
+        &month,
+        &history,
+        &recurring,
+        first,
+        reference,
+        reference_day,
+        length,
+    )?;
+
     Ok(MonthInsights {
         previous_month: month_key(previous_first),
         days_in_month: length,
@@ -419,7 +643,8 @@ pub fn month_at(
             .into_iter()
             .map(|d| d.expense)
             .collect(),
-        recurring: detect_recurring(&up_to_reference, reference),
+        recurring,
+        forecast,
         spikes: detect_spikes(&history, first, reference_day),
         duplicates: detect_duplicates(&history, first),
         month,
@@ -494,6 +719,87 @@ mod tests {
         assert_eq!(plan.next_date, "2027-01-05");
         assert_eq!(plan.yearly_cost, 432.0);
         assert!(!plan.overdue);
+        let prices: Vec<_> = plan
+            .price_history
+            .iter()
+            .map(|p| (p.date.as_str(), p.amount))
+            .collect();
+        assert_eq!(prices, vec![("2026-09-05", 30.0), ("2026-11-05", 36.0)]);
+
+        // "Not a subscription" hides it from insights, but the Subscriptions
+        // page still lists it, flagged, so it can be brought back.
+        settings::set_recurring_ignored(&conn, "mobile plan", true).unwrap();
+        let insights = month_at(&conn, Some("2026-12".into()), day("2026-12-16")).unwrap();
+        assert!(insights.recurring.is_empty());
+        let subs = subscriptions_at(&conn, day("2026-12-16")).unwrap();
+        assert_eq!(subs.len(), 1);
+        assert!(subs[0].ignored);
+        settings::set_recurring_ignored(&conn, "mobile plan", false).unwrap();
+        assert!(!subscriptions_at(&conn, day("2026-12-16")).unwrap()[0].ignored);
+    }
+
+    #[test]
+    fn forecasts_bills_and_day_to_day_spending() {
+        let conn = open_in_memory();
+        let groceries = category(&conn, "Groceries");
+        let phone = category(&conn, "Phone");
+        // History: 310 a month on groceries, bought at irregular intervals
+        // (so it isn't mistaken for a subscription), plus a monthly phone bill...
+        for month in ["09", "10", "11"] {
+            add(
+                &conn,
+                &format!("2026-{month}-04"),
+                -150.0,
+                "Supermarket",
+                Some(groceries),
+            );
+            add(
+                &conn,
+                &format!("2026-{month}-20"),
+                -160.0,
+                "Supermarket",
+                Some(groceries),
+            );
+            add(
+                &conn,
+                &format!("2026-{month}-25"),
+                -40.0,
+                "Phone bill",
+                Some(phone),
+            );
+        }
+        // ...and 200 in the first 10 days of December: 20 a day.
+        add(&conn, "2026-12-02", -100.0, "Supermarket", Some(groceries));
+        add(&conn, "2026-12-08", -100.0, "Supermarket", Some(groceries));
+
+        let insights = month_at(&conn, Some("2026-12".into()), day("2026-12-10")).unwrap();
+        let forecast = insights.forecast.expect("the month is in progress");
+        assert_eq!(forecast.remaining_days, 21);
+        let phone_forecast = forecast
+            .categories
+            .iter()
+            .find(|c| c.category_id == phone)
+            .unwrap();
+        // The phone bill is recurring: expected once more, not as a pace.
+        assert_eq!(phone_forecast.expected_bills, 40.0);
+        assert_eq!(phone_forecast.expected_flexible, 0.0);
+        let grocery_forecast = forecast
+            .categories
+            .iter()
+            .find(|c| c.category_id == groceries)
+            .unwrap();
+        // Pace: 10/31 of this month's 20 a day + 21/31 of the usual pace
+        // (930 over the 91 days of Sep-Nov).
+        let pace = 10.0 / 31.0 * 20.0 + 21.0 / 31.0 * (930.0 / 91.0);
+        assert!((grocery_forecast.expected_flexible - pace * 21.0).abs() < 0.01);
+        assert_eq!(grocery_forecast.spent, 200.0);
+        assert!(
+            (forecast.projected - (200.0 + 40.0 + grocery_forecast.expected_flexible)).abs() < 0.01
+        );
+
+        // Past and future months have no forecast.
+        let past = month_at(&conn, Some("2026-11".into()), day("2026-12-10")).unwrap();
+        assert!(past.forecast.is_none());
     }
 
     #[test]
@@ -512,8 +818,20 @@ mod tests {
         let conn = open_in_memory();
         let dining = category(&conn, "Dining out");
         for month in ["09", "10", "11"] {
-            add(&conn, &format!("2026-{month}-03"), -40.0, "Lunch", Some(dining));
-            add(&conn, &format!("2026-{month}-25"), -60.0, "Dinner", Some(dining));
+            add(
+                &conn,
+                &format!("2026-{month}-03"),
+                -40.0,
+                "Lunch",
+                Some(dining),
+            );
+            add(
+                &conn,
+                &format!("2026-{month}-25"),
+                -60.0,
+                "Dinner",
+                Some(dining),
+            );
         }
         add(&conn, "2026-12-02", -45.0, "Lunch", Some(dining));
         add(&conn, "2026-12-10", -50.0, "Lunch", Some(dining));

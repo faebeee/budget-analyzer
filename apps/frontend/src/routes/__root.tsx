@@ -4,8 +4,11 @@ import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 
 import { AppTopbar } from "#/components/app-topbar";
+import { CommandCenter } from "#/components/command-center";
+import { CsvDropZone } from "#/components/csv-drop-zone";
 import { Toaster } from "#/components/ui/sonner";
 import { UnlockScreen } from "#/components/unlock-screen";
+import { useAutoBackup } from "#/hooks/use-auto-backup";
 import { useSettings } from "#/hooks/use-settings";
 import { useDatabaseStatus } from "#/hooks/use-vault";
 import { setCurrencyLabel } from "#/lib/format";
@@ -32,6 +35,17 @@ function SettingsGate() {
 	return <Outlet key={currency} />;
 }
 
+/** Everything that runs only while a database is open. */
+function OpenDatabaseServices() {
+	useAutoBackup();
+	return (
+		<>
+			<CommandCenter />
+			<CsvDropZone />
+		</>
+	);
+}
+
 function RootComponent() {
 	const { data: status, isPending } = useDatabaseStatus();
 	useUpdateChecker();
@@ -44,6 +58,7 @@ function RootComponent() {
 					<main className="flex-1">
 						<SettingsGate />
 					</main>
+					<OpenDatabaseServices />
 				</div>
 			) : (
 				<UnlockScreen />

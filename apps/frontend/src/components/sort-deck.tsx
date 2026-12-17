@@ -1,5 +1,5 @@
 import { Check, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { CategoryType } from "#/api/categories";
 import type { Transaction } from "#/api/transactions";
@@ -19,6 +19,7 @@ import {
 	useUpdateTransaction,
 } from "#/hooks/use-transactions";
 import { ApiError } from "#/lib/api-client";
+import { isOverlayOpen, isTyping } from "#/lib/commands";
 import { formatCurrency } from "#/lib/format";
 import { formatShortDate } from "#/lib/insights";
 import { cn } from "#/lib/utils";
@@ -128,9 +129,38 @@ function SortCard({
 		}
 	};
 
+	// 1–4 pick a chip, Enter saves, S skips: unless typing, a menu or dialog
+	// is open, or a button has focus (Enter belongs to that button then).
+	const onKey = useEffectEvent((event: KeyboardEvent) => {
+		if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+		if (isTyping(event.target) || isOverlayOpen()) return;
+		const focused = document.activeElement;
+		const onControl =
+			focused instanceof HTMLElement &&
+			focused !== document.body &&
+			focused.closest("button, a, [role='button']") !== null;
+		const chip = Number(event.key);
+		if (Number.isInteger(chip) && chip >= 1 && chip <= chips.length) {
+			event.preventDefault();
+			setPicked(chips[chip - 1].id);
+		} else if (event.key === "Enter" && !onControl) {
+			event.preventDefault();
+			void save();
+		} else if (event.key.toLowerCase() === "s" && !event.shiftKey) {
+			event.preventDefault();
+			onSkip();
+		}
+	});
+	useEffect(() => {
+		const listener = (event: KeyboardEvent) => onKey(event);
+		window.addEventListener("keydown", listener);
+		return () => window.removeEventListener("keydown", listener);
+	}, []);
+
 	return (
 		<article
 			aria-label={transaction.description}
+			aria-keyshortcuts="1 2 3 4 Enter S"
 			className="deck-in relative flex flex-1 flex-col gap-3 rounded-[calc(var(--radius)*2.2)] bg-foreground p-6 text-background shadow-[0_30px_60px_-30px_oklch(0_0_0/0.6)]"
 		>
 			<div className="flex justify-between gap-4 text-sm opacity-75">
@@ -158,19 +188,26 @@ function SortCard({
 			)}
 			<fieldset className="flex flex-wrap gap-2">
 				<legend className="sr-only">{m.transaction_category()}</legend>
-				{chips.map((category) => {
+				{chips.map((category, index) => {
 					const on = category.id === selected;
 					return (
 						<button
 							key={category.id}
 							type="button"
 							aria-pressed={on}
+							aria-keyshortcuts={String(index + 1)}
 							onClick={() => setPicked(category.id)}
 							className={cn(
-								"min-h-10 rounded-full border-[1.5px] border-background px-3.5 text-sm font-semibold transition-colors",
+								"inline-flex min-h-10 items-center gap-2 rounded-full border-[1.5px] border-background px-3.5 text-sm font-semibold transition-colors",
 								on ? "bg-background text-foreground" : "hover:bg-background/10",
 							)}
 						>
+							<span
+								aria-hidden="true"
+								className="font-figures text-xs font-medium opacity-60"
+							>
+								{index + 1}
+							</span>
 							{category.name}
 						</button>
 					);
@@ -212,6 +249,7 @@ function SortCard({
 				<button
 					type="button"
 					onClick={onSkip}
+					aria-keyshortcuts="S"
 					className="min-h-12 rounded-full bg-background/15 px-5 text-[0.9375rem] font-semibold transition-colors hover:bg-background/25"
 				>
 					{m.sort_skip()}

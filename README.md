@@ -82,6 +82,40 @@ one-time manual install.
 - Lock the database before copying the file, so every change has been written.
   When you're not using the app the file is self-contained (no `-wal`/`-shm` side files).
 
+### Backups
+
+- While a database is unlocked, the app copies the encrypted file once a day
+  to a backup folder and keeps the newest 10 copies (both changeable on the
+  **Database** page). The default folder is in the app's data folder, so it is
+  on the same device: choose a folder on an external drive or a synced folder
+  to also be covered if the device is lost.
+- Backups are named `<file> YYYY-MM-DD HHMMSS.sqlite`. Only files with that
+  pattern are ever removed from the folder.
+- **Restore…** saves the current data as a backup first, replaces the file and
+  locks the database. Unlock it with the password the database had when that
+  backup was made.
+
+## Features at a glance
+
+- **Search** (⌘F): all transactions across months, by words in the
+  description, category or amount, with filters for direction, categories,
+  amount range and dates.
+- **Subscriptions** (⌘5): recurring payments of the last 13 months with the
+  yearly total, price increases, what's due in the next 30 days, payments that
+  stopped, and a **Not a subscription** switch that also removes a payment from
+  Insights and forecasts.
+- **Month-end forecast**: for the current month, the overview and each budget
+  show where spending is heading: bills still due plus day-to-day spending at
+  a pace blended from this month and the previous three. Insights warns when a
+  category is heading over its limit.
+- **Import**: drop a CSV file anywhere on the window. The column mapping is
+  remembered, and rows that are already in the database are marked and
+  skipped (identical rows in one file are each imported once).
+- **Keyboard**: ⌘K opens the command menu (pages, actions, transactions); press
+  `?` or ⌘/ for the list of shortcuts. ⌥←/→ steps months; in the sort card,
+  1–4 pick a category, Enter saves and S skips. On macOS, the same commands
+  are in the menu bar (File and Go). On Windows and Linux use Ctrl and Alt.
+
 ## Migrating from the old Postgres version
 
 1. Start the old database: `docker compose up -d` (uses `compose.yaml` and the

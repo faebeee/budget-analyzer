@@ -22,8 +22,10 @@ pub struct OpenDatabase {
 #[derive(Default)]
 pub struct Vault {
     pub db: Mutex<Option<OpenDatabase>>,
-    /// Location of `recent-files.json` in the app config dir.
+    /// Location of `recent-files.json` and `backups.json`.
     pub config_dir: Mutex<Option<PathBuf>>,
+    /// Holds the default backup folders.
+    pub data_dir: Mutex<Option<PathBuf>>,
 }
 
 impl Vault {
@@ -34,6 +36,21 @@ impl Vault {
             .map_err(|_| AppError::Other("State poisoned".into()))?;
         let db = guard.as_mut().ok_or(AppError::Locked)?;
         f(&mut db.conn)
+    }
+
+    fn dir(slot: &Mutex<Option<PathBuf>>, what: &str) -> AppResult<PathBuf> {
+        slot.lock()
+            .map_err(|_| AppError::Other("State poisoned".into()))?
+            .clone()
+            .ok_or_else(|| AppError::Other(format!("App {what} directory unavailable")))
+    }
+
+    pub fn config_dir(&self) -> AppResult<PathBuf> {
+        Self::dir(&self.config_dir, "config")
+    }
+
+    pub fn data_dir(&self) -> AppResult<PathBuf> {
+        Self::dir(&self.data_dir, "data")
     }
 
     fn recent_path(&self) -> AppResult<PathBuf> {

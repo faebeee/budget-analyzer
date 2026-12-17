@@ -130,11 +130,14 @@ function OverviewTiles({
 		),
 	);
 	const change = previousSameDay > 0 ? soFar / previousSameDay - 1 : null;
-	// Day-to-day spending continues at its pace; prorated yearly costs are
-	// already counted in full.
-	const projected = isCurrent
-		? totals.expense + (soFar / refDay) * (insights.daysInMonth - refDay)
-		: totals.expense;
+	// The backend forecast adds bills still due and a blended day-to-day
+	// pace; without one, day-to-day spending simply continues at its pace.
+	const forecast = insights.forecast;
+	const projected =
+		forecast?.projected ??
+		(isCurrent
+			? totals.expense + (soFar / refDay) * (insights.daysInMonth - refDay)
+			: totals.expense);
 	const savingsShare =
 		totals.income > 0 ? (totals.income - totals.expense) / totals.income : null;
 	const averageDay = refDay > 0 ? soFar / refDay : 0;
@@ -191,11 +194,18 @@ function OverviewTiles({
 								</span>
 							)}
 							{isCurrent && (
-								<span className="text-sm text-muted-foreground">
+								<span className="text-right text-sm text-muted-foreground">
 									{m.overview_on_track_for()}{" "}
 									<strong className="font-figures font-semibold text-foreground">
 										{formatCurrencyRounded(projected)}
 									</strong>
+									{forecast && forecast.expectedBills > 0 && (
+										<span className="block text-xs">
+											{m.forecast_incl_bills({
+												amount: formatCurrencyRounded(forecast.expectedBills),
+											})}
+										</span>
+									)}
 								</span>
 							)}
 						</div>
@@ -299,6 +309,7 @@ function OverviewTiles({
 					{analytics.categories.length > 0 ? (
 						<BudgetEnvelopes
 							categories={analytics.categories}
+							forecast={insights.forecast}
 							onSelect={(category) =>
 								navigate({
 									to: "/category/$categoryId",
