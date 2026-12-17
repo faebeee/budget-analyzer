@@ -63,10 +63,13 @@ jobs:
             libdbus-1-dev \
             patchelf
 
+      # No npm caching here: it runs Node's bundled npm inside the repo,
+      # which the npm version pin in package.json rejects. The cache is set
+      # up below, once the pinned npm is installed.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -81,10 +84,18 @@ jobs:
       # to install with any other. Node's bundled npm drifts, so install the
       # pinned one. Run outside the repo so the pin doesn't block this step.
       - name: Install the npm version the project pins
+        id: npm
         run: |
           npm_version=$(node -p 'require("./package.json").devEngines.packageManager.version')
           (cd "$RUNNER_TEMP" && npm install --global "npm@$npm_version")
           echo "npm $(npm --version)"
+          echo "cache-dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.npm.outputs.cache-dir }}
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
 
       - name: Install npm dependencies
         run: npm ci
