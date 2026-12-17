@@ -967,3 +967,84 @@
 		transition: none;
 	}
 }
+
+/* ======================================================================
+ * Midnight: near-black tiles, lime for money kept, coral for money that
+ * needs a look, Geist type with mono figures (dark only)
+ * ====================================================================== */
+
+:root[data-theme] .font-figures {
+	font-family: inherit;
+}
+
+:root[data-theme="midnight"] {
+	--ui-face: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+	--figure-face: "Geist Mono Variable", ui-monospace, monospace;
+	--lime: oklch(0.92 0.17 122);
+	--coral: oklch(0.76 0.15 42);
+	--background: oklch(0.155 0.01 265);
+	--foreground: oklch(0.965 0.005 265);
+	--card: oklch(0.195 0.012 265);
+	--card-foreground: oklch(0.965 0.005 265);
+	--popover: oklch(0.22 0.013 265);
+	--popover-foreground: oklch(0.965 0.005 265);
+	--primary: var(--lime);
+	--primary-foreground: oklch(0.155 0.01 265);
+	--secondary: oklch(0.27 0.015 265);
+	--secondary-foreground: oklch(0.965 0.005 265);
+	--muted: oklch(0.235 0.013 265);
+	--muted-foreground: oklch(0.72 0.02 265);
+	--accent: oklch(0.27 0.015 265);
+	--accent-foreground: oklch(0.965 0.005 265);
+	--destructive: var(--coral);
+	--destructive-foreground: oklch(0.155 0.01 265);
+	--border: oklch(0.27 0.015 265);
+	--input: oklch(0.32 0.017 265);
+	--ring: var(--lime);
+	--radius: 0.875rem;
+	--sidebar: oklch(0.195 0.012 265);
+	--sidebar-foreground: oklch(0.965 0.005 265);
+	--sidebar-primary: var(--lime);
+	--sidebar-primary-foreground: oklch(0.155 0.01 265);
+	--sidebar-accent: oklch(0.27 0.015 265);
+	--sidebar-accent-foreground: oklch(0.965 0.005 265);
+	--sidebar-border: oklch(0.27 0.015 265);
+	--sidebar-ring: var(--lime);
+	--income: var(--lime);
+	--expense: var(--coral);
+	--net: oklch(0.8 0.1 250);
+	--caution: var(--coral);
+	--track: oklch(0.235 0.013 265);
+	/* Lime first, then neutral steps that differ in lightness. */
+	--chart-1: var(--lime);
+	--chart-2: oklch(0.9 0.008 265);
+	--chart-3: oklch(0.78 0.012 265);
+	--chart-4: oklch(0.66 0.016 265);
+	--chart-5: oklch(0.55 0.018 265);
+}
+
+:root[data-theme="midnight"] .font-display {
+	letter-spacing: -0.04em;
+}
+
+:root[data-theme="midnight"] .font-figures {
+	font-family: var(--figure-face);
+	letter-spacing: -0.04em;
+}
+
+:root[data-theme="midnight"] h1 {
+	letter-spacing: -0.045em;
+}
+
+:root[data-theme="midnight"] :is([data-slot="card"], [data-slot="tile"]) {
+	border-color: var(--border);
+	box-shadow: none;
+}
+
+:root[data-theme="midnight"] [data-slot="button"] {
+	border-radius: 999px;
+}
+
+:root[data-theme="midnight"] [data-slot="button"][data-variant="default"] {
+	font-weight: 600;
+}

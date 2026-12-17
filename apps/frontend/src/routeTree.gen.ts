@@ -13,10 +13,12 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as DatabaseRouteImport } from './routes/database'
 import { Route as ImportRouteImport } from './routes/import'
+import { Route as InsightsRouteImport } from './routes/insights'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 import { Route as AnalyticsMonthlyRouteImport } from './routes/analytics/monthly'
 import { Route as AnalyticsYearlyRouteImport } from './routes/analytics/yearly'
+import { Route as CategoryCategoryIdRouteImport } from './routes/category.$categoryId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,6 +38,11 @@ const DatabaseRoute = DatabaseRouteImport.update({
 const ImportRoute = ImportRouteImport.update({
   id: '/import',
   path: '/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InsightsRoute = InsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -58,26 +65,35 @@ const AnalyticsYearlyRoute = AnalyticsYearlyRouteImport.update({
   path: '/analytics/yearly',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CategoryCategoryIdRoute = CategoryCategoryIdRouteImport.update({
+  id: '/category/$categoryId',
+  path: '/category/$categoryId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
   '/database': typeof DatabaseRoute
   '/import': typeof ImportRoute
+  '/insights': typeof InsightsRoute
   '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
+  '/category/$categoryId': typeof CategoryCategoryIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
   '/database': typeof DatabaseRoute
   '/import': typeof ImportRoute
+  '/insights': typeof InsightsRoute
   '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
+  '/category/$categoryId': typeof CategoryCategoryIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -85,10 +101,12 @@ export interface FileRoutesById {
   '/categories': typeof CategoriesRoute
   '/database': typeof DatabaseRoute
   '/import': typeof ImportRoute
+  '/insights': typeof InsightsRoute
   '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
+  '/category/$categoryId': typeof CategoryCategoryIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -97,30 +115,36 @@ export interface FileRouteTypes {
     | '/categories'
     | '/database'
     | '/import'
+    | '/insights'
     | '/settings'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
+    | '/category/$categoryId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/categories'
     | '/database'
     | '/import'
+    | '/insights'
     | '/settings'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
+    | '/category/$categoryId'
   id:
     | '__root__'
     | '/'
     | '/categories'
     | '/database'
     | '/import'
+    | '/insights'
     | '/settings'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
+    | '/category/$categoryId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -128,10 +152,12 @@ export interface RootRouteChildren {
   CategoriesRoute: typeof CategoriesRoute
   DatabaseRoute: typeof DatabaseRoute
   ImportRoute: typeof ImportRoute
+  InsightsRoute: typeof InsightsRoute
   SettingsRoute: typeof SettingsRoute
   TransactionsRoute: typeof TransactionsRoute
   AnalyticsMonthlyRoute: typeof AnalyticsMonthlyRoute
   AnalyticsYearlyRoute: typeof AnalyticsYearlyRoute
+  CategoryCategoryIdRoute: typeof CategoryCategoryIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -164,6 +190,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/insights': {
+      id: '/insights'
+      path: '/insights'
+      fullPath: '/insights'
+      preLoaderRoute: typeof InsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -192,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnalyticsYearlyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/category/$categoryId': {
+      id: '/category/$categoryId'
+      path: '/category/$categoryId'
+      fullPath: '/category/$categoryId'
+      preLoaderRoute: typeof CategoryCategoryIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -200,10 +240,12 @@ const rootRouteChildren: RootRouteChildren = {
   CategoriesRoute: CategoriesRoute,
   DatabaseRoute: DatabaseRoute,
   ImportRoute: ImportRoute,
+  InsightsRoute: InsightsRoute,
   SettingsRoute: SettingsRoute,
   TransactionsRoute: TransactionsRoute,
   AnalyticsMonthlyRoute: AnalyticsMonthlyRoute,
   AnalyticsYearlyRoute: AnalyticsYearlyRoute,
+  CategoryCategoryIdRoute: CategoryCategoryIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

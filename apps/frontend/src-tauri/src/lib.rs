@@ -5,6 +5,7 @@ mod csv_import;
 mod dates;
 mod db;
 mod error;
+mod insights;
 mod models;
 mod pg_import;
 mod settings;
@@ -49,6 +50,7 @@ pub fn run() {
             commands::suggest_category,
             commands::monthly_analytics,
             commands::yearly_analytics,
+            commands::month_insights,
             commands::import_preview,
             commands::import_persist,
             commands::get_settings,

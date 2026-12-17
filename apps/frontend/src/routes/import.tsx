@@ -289,7 +289,7 @@ function ImportPage() {
 	});
 
 	return (
-		<Page width="medium">
+		<Page>
 			<PageHeader title={m.import_title()} description={m.import_subtitle()} />
 
 			<Card className="mt-8">

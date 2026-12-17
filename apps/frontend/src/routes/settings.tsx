@@ -35,7 +35,7 @@ function SettingsPage() {
 	const { data: settings } = useSettings();
 
 	return (
-		<Page width="narrow">
+		<Page>
 			<PageHeader
 				title={m.app_settings_title()}
 				description={m.app_settings_subtitle()}
@@ -87,6 +87,18 @@ const THEME_PREVIEWS: Record<ThemeId, ThemePreview> = {
 		},
 		button: { background: "oklch(0.5 0.1 170)", borderRadius: 999 },
 		font: '"Bricolage Grotesque Variable", sans-serif',
+	},
+	midnight: {
+		label: () => m.app_settings_theme_midnight(),
+		description: () => m.app_settings_theme_midnight_description(),
+		backdrop: { background: "oklch(0.155 0.01 265)" },
+		panel: {
+			background: "oklch(0.195 0.01 265)",
+			border: "1px solid oklch(0.26 0.01 265)",
+			borderRadius: 14,
+		},
+		button: { background: "oklch(0.92 0.17 122)", borderRadius: 999 },
+		font: '"Geist Variable", sans-serif',
 	},
 	macos: {
 		label: () => m.app_settings_theme_macos(),

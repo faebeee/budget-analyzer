@@ -1,22 +1,20 @@
 import type { ReactNode } from "react";
 import { cn } from "#/lib/utils";
 
-const WIDTHS = {
-	narrow: "max-w-3xl",
-	medium: "max-w-4xl",
-	wide: "max-w-6xl",
-} as const;
+/**
+ * Pages span the whole window on laptop screens. The cap only applies on
+ * large external monitors, where full-width lines would get too long.
+ */
+const PAGE_WIDTH = "max-w-[120rem]";
 
 /**
  * Frame for every page. `data-page` lets a route change animate the page
  * content on its own while the sidebar stays put (see motion.css).
  */
 export function Page({
-	width = "wide",
 	className,
 	children,
 }: {
-	width?: keyof typeof WIDTHS;
 	className?: string;
 	children: ReactNode;
 }) {
@@ -25,7 +23,7 @@ export function Page({
 			data-page
 			className={cn(
 				"mx-auto w-full px-6 pt-4 pb-16 md:px-10",
-				WIDTHS[width],
+				PAGE_WIDTH,
 				className,
 			)}
 		>

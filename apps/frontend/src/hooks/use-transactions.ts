@@ -48,6 +48,7 @@ function useInvalidateTransactions() {
 	const queryClient = useQueryClient();
 	return () => {
 		queryClient.invalidateQueries({ queryKey: ["transactions"] });
+		queryClient.invalidateQueries({ queryKey: ["analytics"] });
 	};
 }
 

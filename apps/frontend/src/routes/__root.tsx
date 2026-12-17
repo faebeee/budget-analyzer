@@ -3,12 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 
-import { AppSidebar } from "#/components/app-sidebar";
-import {
-	SidebarInset,
-	SidebarProvider,
-	SidebarTrigger,
-} from "#/components/ui/sidebar";
+import { AppTopbar } from "#/components/app-topbar";
 import { Toaster } from "#/components/ui/sonner";
 import { UnlockScreen } from "#/components/unlock-screen";
 import { useSettings } from "#/hooks/use-settings";
@@ -42,17 +37,12 @@ function RootComponent() {
 	return (
 		<>
 			{isPending ? null : status?.open ? (
-				<SidebarProvider>
-					<AppSidebar />
-					<SidebarInset>
-						<header className="flex h-12 shrink-0 items-center px-3">
-							<SidebarTrigger className="text-muted-foreground" />
-						</header>
-						<div className="flex-1">
-							<SettingsGate />
-						</div>
-					</SidebarInset>
-				</SidebarProvider>
+				<div className="flex min-h-svh flex-col">
+					<AppTopbar />
+					<main className="flex-1">
+						<SettingsGate />
+					</main>
+				</div>
 			) : (
 				<UnlockScreen />
 			)}

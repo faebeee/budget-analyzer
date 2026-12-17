@@ -39,7 +39,7 @@ function errorMessage(error: unknown): string {
 
 function DatabasePage() {
 	return (
-		<Page width="narrow">
+		<Page>
 			<PageHeader
 				title={m.settings_title()}
 				description={m.settings_subtitle()}

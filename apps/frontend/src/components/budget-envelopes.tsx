@@ -47,9 +47,9 @@ export function BudgetEnvelopes({
 	);
 
 	return (
-		<div className="space-y-10">
+		<div className="@container space-y-10">
 			{expenses.length > 0 && (
-				<ul className="-mx-3 grid gap-x-10 lg:grid-cols-2">
+				<ul className="-mx-3 grid gap-x-10 @2xl:grid-cols-2">
 					{expenses.map((category, index) => (
 						<li key={category.id}>
 							<Envelope category={category} index={index} onSelect={onSelect} />
@@ -62,7 +62,7 @@ export function BudgetEnvelopes({
 					<h3 className="mb-2 text-sm font-medium text-muted-foreground">
 						{m.envelope_section_income()}
 					</h3>
-					<ul className="-mx-3 grid gap-x-10 lg:grid-cols-2">
+					<ul className="-mx-3 grid gap-x-10 @2xl:grid-cols-2">
 						{incomes.map((category) => (
 							<li key={category.id}>
 								<button

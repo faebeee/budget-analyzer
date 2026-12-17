@@ -5,6 +5,8 @@
 @import '@fontsource-variable/doto';
 @import '@fontsource-variable/figtree/wght.css';
 @import '@fontsource-variable/bricolage-grotesque/standard.css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 @import './motion.css';
 @import './themes.css';
 
@@ -99,6 +101,8 @@
 @theme inline {
   --font-sans: var(--ui-face);
   --font-display: var(--display-face);
+  /* Large amounts; a theme may give them a face of their own. */
+  --font-figures: var(--figure-face, var(--display-face));
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

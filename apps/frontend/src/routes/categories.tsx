@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useTable } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -68,7 +68,13 @@ function createColumns(
 					className="font-medium"
 					style={{ width: info.column.getSize() }}
 				>
-					{info.getValue() as string}
+					<Link
+						to="/category/$categoryId"
+						params={{ categoryId: String(info.row.original.id) }}
+						className="hover:underline"
+					>
+						{info.getValue() as string}
+					</Link>
 				</DataTableCell>
 			),
 		},
@@ -231,7 +237,7 @@ function CategoriesPage() {
 	);
 
 	return (
-		<Page width="medium">
+		<Page>
 			<PageHeader
 				title={m.categories_title()}
 				description={m.categories_subtitle()}

@@ -13,6 +13,7 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 
 export const THEMES = [
 	"default",
+	"midnight",
 	"macos",
 	"dot-matrix",
 	"neumorphism",
@@ -25,6 +26,7 @@ export type ThemeId = (typeof THEMES)[number];
 /** Themes that only exist in one color mode. */
 export const FORCED_MODE: Partial<Record<ThemeId, "light" | "dark">> = {
 	terminal: "dark",
+	midnight: "dark",
 };
 
 export interface ThemeState {

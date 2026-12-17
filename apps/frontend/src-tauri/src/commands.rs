@@ -9,6 +9,7 @@ use crate::categories;
 use crate::csv_import::{self, ImportConfig, ImportResult, PersistResult};
 use crate::db;
 use crate::error::{AppError, AppResult};
+use crate::insights::{self, MonthInsights};
 use crate::models::{
     Category, CreateCategoryInput, CreateTransactionInput, SuggestedCategory, Transaction,
     UpdateCategoryInput, UpdateTransactionInput,
@@ -294,6 +295,11 @@ pub fn monthly_analytics(
 #[tauri::command(async)]
 pub fn yearly_analytics(vault: State<Vault>, year: Option<String>) -> AppResult<YearlyAnalytics> {
     vault.with_conn(|c| analytics::yearly(c, year))
+}
+
+#[tauri::command(async)]
+pub fn month_insights(vault: State<Vault>, month: Option<String>) -> AppResult<MonthInsights> {
+    vault.with_conn(|c| insights::month(c, month))
 }
 
 // ---------------------------------------------------------------------------
