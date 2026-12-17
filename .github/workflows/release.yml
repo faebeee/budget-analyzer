@@ -1,0 +1,112 @@
+# Builds the desktop app for macOS, Windows and Linux whenever a GitHub
+# release is published, and attaches the installers to that release.
+#
+# The app version comes from the release tag (v1.2.3 or 1.2.3), so the
+# version in tauri.conf.json does not have to be bumped by hand.
+#
+# Run it manually (Actions → Release builds → Run workflow) to test the
+# builds without a release: the installers are then kept as workflow
+# artifacts instead.
+
+name: Release builds
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon and Intel)
+            runner: macos-latest
+            args: --target universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: Windows
+            runner: windows-latest
+            args: ""
+            rust-targets: ""
+          # The oldest supported Ubuntu, so the Linux builds also run on
+          # distributions with an older glibc.
+          - name: Linux
+            runner: ubuntu-22.04
+            args: ""
+            rust-targets: ""
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libdbus-1-dev \
+            patchelf
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/frontend/src-tauri -> target
+          key: ${{ matrix.runner }}
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Use the release tag as app version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' is not a version like v1.2.3."
+            exit 1
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const file = "apps/frontend/src-tauri/tauri.conf.json";
+            const config = JSON.parse(fs.readFileSync(file, "utf8"));
+            config.version = process.argv[1];
+            fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+          ' "$version"
+          echo "Building version $version"
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/frontend
+          args: ${{ matrix.args }}
+          # Attach the installers to the published release; on a manual run
+          # there is no release, so keep them as workflow artifacts.
+          releaseId: ${{ github.event.release.id }}
+          uploadWorkflowArtifacts: ${{ github.event_name == 'workflow_dispatch' }}

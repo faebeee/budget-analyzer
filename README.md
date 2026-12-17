@@ -28,6 +28,27 @@ npm run test:rust -w frontend
 Building for Windows or Linux has to happen on that OS (or in CI). SQLCipher
 and OpenSSL are compiled from source, so no system libraries are needed.
 
+## Releases
+
+Publishing a GitHub release builds the app in CI
+(`.github/workflows/release.yml`) and attaches the installers to the release:
+
+- macOS: one `.dmg` for Apple Silicon and Intel
+- Windows: `.msi` and `-setup.exe`
+- Linux: `.AppImage`, `.deb` and `.rpm`
+
+The release tag sets the app version: tag `v1.2.0` builds version 1.2.0, so
+there is no version to bump by hand. Windows `.msi` installers only accept
+numeric pre-release versions (`v1.2.0-1`, not `v1.2.0-beta`).
+
+The builds take 15–30 minutes. To try them without releasing, run
+**Release builds** from the Actions tab; the installers are then attached to
+the workflow run instead.
+
+The installers are not code-signed, so macOS and Windows warn on first
+launch. On macOS, if it says the app is damaged, run
+`xattr -cr "/Applications/Budget Analyzer.app"` once.
+
 ## Database and password
 
 - On first start, choose **Create new database…** and set a password (min. 8
