@@ -2,6 +2,8 @@ import { call } from "#/lib/api-client";
 
 export interface DatabaseStatus {
 	open: boolean;
+	/** Sample data in memory, without a file (`path` is null). */
+	demo: boolean;
 	path: string | null;
 	hasSavedPassword: boolean;
 }
@@ -38,6 +40,9 @@ export const vaultApi = {
 		call<DatabaseStatus>("open_database", {
 			input: { path, password, remember },
 		}),
+	/** Opens sample data in memory, named in the given language. */
+	openDemo: (language: "en" | "de") =>
+		call<DatabaseStatus>("open_demo", { language }),
 	close: () => call<void>("close_database"),
 	changePassword: (currentPassword: string, newPassword: string) =>
 		call<void>("change_password", { currentPassword, newPassword }),

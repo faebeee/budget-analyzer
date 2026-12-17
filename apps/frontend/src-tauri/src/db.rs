@@ -176,12 +176,14 @@ pub fn change_password(conn: &Connection, new_password: &str) -> AppResult<()> {
     Ok(())
 }
 
-#[cfg(test)]
-pub fn open_in_memory() -> Connection {
-    let mut conn = Connection::open_in_memory().unwrap();
-    configure(&conn).unwrap();
-    migrate(&mut conn).unwrap();
-    conn
+/// An empty database that exists only in memory, for the demo and tests.
+pub fn open_in_memory() -> AppResult<Connection> {
+    let mut conn = Connection::open_in_memory()?;
+    configure(&conn)?;
+    // Temporary files would write the data to disk.
+    conn.pragma_update(None, "temp_store", "MEMORY")?;
+    migrate(&mut conn)?;
+    Ok(conn)
 }
 
 #[cfg(test)]

@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn crud_and_month_filter() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let food = category(&conn, "Food");
         let a = tx(&conn, "2026-01-31", -12.5, "Migros", Some(food));
         tx(&conn, "2026-02-01", -3.0, "Coop", None);
@@ -457,7 +457,7 @@ mod tests {
 
     #[test]
     fn searches_across_months_with_filters() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let food = category(&conn, "Lebensmittel");
         let rent = category(&conn, "Rent");
         tx(&conn, "2025-11-03", -42.5, "MIGROS Zürich", Some(food));
@@ -546,7 +546,7 @@ mod tests {
 
     #[test]
     fn deleting_category_uncategorizes_transactions() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let food = category(&conn, "Food");
         let t = tx(&conn, "2026-01-02", -1.0, "Bakery", Some(food));
         categories::remove(&conn, food).unwrap();
@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn suggests_category_from_similar_descriptions() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let food = category(&conn, "Groceries");
         let fun = category(&conn, "Fun");
         tx(

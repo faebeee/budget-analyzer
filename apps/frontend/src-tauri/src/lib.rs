@@ -5,6 +5,7 @@ mod commands;
 mod csv_import;
 mod dates;
 mod db;
+mod demo;
 mod error;
 mod insights;
 mod models;
@@ -105,6 +106,7 @@ pub fn run() {
             commands::forget_recent_file,
             commands::create_database,
             commands::open_database,
+            commands::open_demo,
             commands::close_database,
             commands::change_password,
             commands::set_remember_password,

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Cadence, MonthInsights, RecurringPayment } from "#/api/insights";
 import { formatCurrency } from "#/lib/format";
 import { m } from "#/paraglide/messages";
@@ -223,6 +223,8 @@ export function fixedMonthlyCost(data: MonthInsights): number {
 const DONE_KEY = "insights-done";
 const doneListeners = new Set<() => void>();
 let doneIds: ReadonlySet<string> = readDone();
+/** In the demo, "done" is forgotten on exit: its ids can match real ones. */
+let doneInDemo = false;
 
 function readDone(): ReadonlySet<string> {
 	try {
@@ -239,8 +241,18 @@ export function setInsightDone(id: string, done: boolean) {
 	if (done) next.add(id);
 	else next.delete(id);
 	doneIds = next;
-	localStorage.setItem(DONE_KEY, JSON.stringify([...next]));
+	if (!doneInDemo) localStorage.setItem(DONE_KEY, JSON.stringify([...next]));
 	for (const listener of doneListeners) listener();
+}
+
+/** Keeps the demo's done insights apart from those of real databases. */
+export function useDoneInsightsScope(demo: boolean) {
+	useEffect(() => {
+		if (demo === doneInDemo) return;
+		doneInDemo = demo;
+		doneIds = demo ? new Set() : readDone();
+		for (const listener of doneListeners) listener();
+	}, [demo]);
 }
 
 function subscribeDone(listener: () => void) {

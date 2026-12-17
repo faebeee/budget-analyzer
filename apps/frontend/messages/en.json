@@ -489,5 +489,13 @@
   "subs_show_again": "Show {name} again",
   "subs_show_again_short": "Show again",
   "subs_hidden_toast": "{name} is hidden.",
-  "subs_undo": "Undo"
+  "subs_undo": "Undo",
+  "demo_start": "Try the demo",
+  "demo_start_hint": "Sample data, no file or password needed.",
+  "demo_banner": "You're exploring sample data. Changes are discarded when you leave the demo.",
+  "demo_label": "Demo",
+  "demo_exit": "Exit demo",
+  "demo_unavailable": "This isn't available in the demo, which has no database file.",
+  "demo_database_title": "No database file in the demo",
+  "demo_database_body": "The demo exists only in memory and never writes to a file. In your own budget, you manage the encrypted file, its password and automatic backups here. To start one, exit the demo and create a new database."
 }

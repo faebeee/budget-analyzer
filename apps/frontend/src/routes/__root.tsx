@@ -6,12 +6,14 @@ import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { AppTopbar } from "#/components/app-topbar";
 import { CommandCenter } from "#/components/command-center";
 import { CsvDropZone } from "#/components/csv-drop-zone";
+import { DemoBanner } from "#/components/demo-banner";
 import { Toaster } from "#/components/ui/sonner";
 import { UnlockScreen } from "#/components/unlock-screen";
 import { useAutoBackup } from "#/hooks/use-auto-backup";
 import { useSettings } from "#/hooks/use-settings";
 import { useDatabaseStatus } from "#/hooks/use-vault";
 import { setCurrencyLabel } from "#/lib/format";
+import { useDoneInsightsScope } from "#/lib/insights";
 import { useUpdateChecker } from "#/lib/updates";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 
@@ -35,11 +37,16 @@ function SettingsGate() {
 	return <Outlet key={currency} />;
 }
 
-/** Everything that runs only while a database is open. */
-function OpenDatabaseServices() {
+function AutoBackup() {
 	useAutoBackup();
+	return null;
+}
+
+/** Everything that runs only while a database is open. */
+function OpenDatabaseServices({ demo }: { demo: boolean }) {
 	return (
 		<>
+			{!demo && <AutoBackup />}
 			<CommandCenter />
 			<CsvDropZone />
 		</>
@@ -49,16 +56,18 @@ function OpenDatabaseServices() {
 function RootComponent() {
 	const { data: status, isPending } = useDatabaseStatus();
 	useUpdateChecker();
+	useDoneInsightsScope(status?.demo ?? false);
 
 	return (
 		<>
 			{isPending ? null : status?.open ? (
 				<div className="flex min-h-svh flex-col">
+					{status.demo && <DemoBanner />}
 					<AppTopbar />
 					<main className="flex-1">
 						<SettingsGate />
 					</main>
-					<OpenDatabaseServices />
+					<OpenDatabaseServices demo={status.demo} />
 				</div>
 			) : (
 				<UnlockScreen />

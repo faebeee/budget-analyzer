@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn stores_with_original_ids_and_refuses_non_empty() {
-        let mut conn = open_in_memory();
+        let mut conn = open_in_memory().unwrap();
         let data = || LegacyData {
             categories: vec![LegacyCategory {
                 id: 7,

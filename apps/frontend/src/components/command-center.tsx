@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { CommandPalette } from "#/components/command-palette";
 import { ShortcutsDialog } from "#/components/shortcuts-dialog";
 import { useBackupNow } from "#/hooks/use-backups";
-import { useCloseDatabase } from "#/hooks/use-vault";
+import { useCloseDatabase, useIsDemo } from "#/hooks/use-vault";
 import {
 	type CommandId,
 	isCommandId,
@@ -27,6 +27,7 @@ export function CommandCenter() {
 	const navigate = useNavigate();
 	const closeDatabase = useCloseDatabase();
 	const backupNow = useBackupNow();
+	const isDemo = useIsDemo();
 	const [paletteOpen, setPaletteOpen] = useState(false);
 	const [helpOpen, setHelpOpen] = useState(false);
 
@@ -69,6 +70,10 @@ export function CommandCenter() {
 				navigate({ to: "/settings" });
 				break;
 			case "backup":
+				if (isDemo) {
+					toast.info(m.demo_unavailable());
+					break;
+				}
 				toast.promise(backupNow.mutateAsync(), {
 					loading: m.backup_running(),
 					success: m.backup_done(),

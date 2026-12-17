@@ -1,5 +1,12 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { Database, FilePlus2, FolderOpen, KeyRound, X } from "lucide-react";
+import {
+	Database,
+	FilePlus2,
+	FolderOpen,
+	KeyRound,
+	Sparkles,
+	X,
+} from "lucide-react";
 import {
 	type CSSProperties,
 	type FormEvent,
@@ -18,6 +25,7 @@ import {
 	useCreateDatabase,
 	useForgetRecentFile,
 	useOpenDatabase,
+	useOpenDemo,
 	useRecentFiles,
 } from "#/hooks/use-vault";
 import { ApiError } from "#/lib/api-client";
@@ -52,6 +60,7 @@ function errorMessage(error: unknown): string {
 export function UnlockScreen() {
 	const { data: recentFiles } = useRecentFiles();
 	const openDatabase = useOpenDatabase();
+	const openDemo = useOpenDemo();
 	const [mode, setMode] = useState<Mode>({ kind: "choose" });
 	const [error, setError] = useState<string | null>(null);
 	const autoUnlockTried = useRef(false);
@@ -114,6 +123,15 @@ export function UnlockScreen() {
 		}
 	};
 
+	const startDemo = async () => {
+		setError(null);
+		try {
+			await openDemo.mutateAsync();
+		} catch (err) {
+			setError(errorMessage(err));
+		}
+	};
+
 	const back = () => {
 		setError(null);
 		setMode({ kind: "choose" });
@@ -143,11 +161,12 @@ export function UnlockScreen() {
 					{mode.kind === "choose" && (
 						<ChooseFile
 							recentFiles={recentFiles ?? []}
-							busy={openDatabase.isPending}
+							busy={openDatabase.isPending || openDemo.isPending}
 							error={error}
 							onSelect={selectRecent}
 							onBrowse={browseForFile}
 							onCreate={chooseNewFile}
+							onDemo={startDemo}
 						/>
 					)}
 					{mode.kind === "unlock" && (
@@ -231,6 +250,7 @@ function ChooseFile({
 	onSelect,
 	onBrowse,
 	onCreate,
+	onDemo,
 }: {
 	recentFiles: RecentFile[];
 	busy: boolean;
@@ -238,8 +258,10 @@ function ChooseFile({
 	onSelect: (file: RecentFile) => void;
 	onBrowse: () => void;
 	onCreate: () => void;
+	onDemo: () => void;
 }) {
 	const forget = useForgetRecentFile();
+	const demoHintId = useId();
 
 	return (
 		<div className="space-y-4">
@@ -299,6 +321,24 @@ function ChooseFile({
 					<FilePlus2 />
 					{m.vault_create_file()}
 				</Button>
+			</div>
+			<div className="grid gap-1 border-t pt-4">
+				<Button
+					variant="ghost"
+					size="lg"
+					onClick={onDemo}
+					disabled={busy}
+					aria-describedby={demoHintId}
+				>
+					<Sparkles />
+					{m.demo_start()}
+				</Button>
+				<p
+					id={demoHintId}
+					className="text-center text-xs text-muted-foreground"
+				>
+					{m.demo_start_hint()}
+				</p>
 			</div>
 		</div>
 	);

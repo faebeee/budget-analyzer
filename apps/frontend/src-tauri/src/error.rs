@@ -11,6 +11,8 @@ pub enum AppError {
     BadRequest(String),
     #[error("No database is open")]
     Locked,
+    #[error("This isn't available in the demo, which has no database file")]
+    Demo,
     #[error("The operating system denied access to {0}. On macOS, allow Budget Analyzer (or the terminal running it) to access this folder in System Settings → Privacy & Security → Files & Folders.")]
     PermissionDenied(String),
     #[error("Wrong password, or the file is not a Budget Analyzer database")]
@@ -33,6 +35,7 @@ impl AppError {
             AppError::NotFound(_) => "notFound",
             AppError::BadRequest(_) => "badRequest",
             AppError::Locked => "locked",
+            AppError::Demo => "demo",
             AppError::PermissionDenied(_) => "permissionDenied",
             AppError::WrongPassword => "wrongPassword",
             AppError::Database(_) => "database",

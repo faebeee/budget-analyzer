@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { type PostgresConfig, vaultApi } from "#/api/vault";
+import { getLocale } from "#/paraglide/runtime";
 
 export const databaseStatusQueryKey = ["vault", "status"] as const;
 export const recentFilesQueryKey = ["vault", "recent"] as const;
@@ -10,6 +12,11 @@ export function useDatabaseStatus() {
 		queryFn: vaultApi.status,
 		staleTime: Number.POSITIVE_INFINITY,
 	});
+}
+
+/** Whether the open database is the demo, which has no file. */
+export function useIsDemo(): boolean {
+	return useDatabaseStatus().data?.demo ?? false;
 }
 
 export function useRecentFiles() {
@@ -61,6 +68,19 @@ export function useCreateDatabase() {
 			password: string;
 			remember: boolean;
 		}) => vaultApi.create(path, password, remember),
+		onSettled: reset,
+	});
+}
+
+/** Opens the demo on the overview, whatever page was open before. */
+export function useOpenDemo() {
+	const reset = useResetAll();
+	const navigate = useNavigate();
+	return useMutation({
+		mutationFn: async () => {
+			await navigate({ to: "/", replace: true });
+			return vaultApi.openDemo(getLocale());
+		},
 		onSettled: reset,
 	});
 }

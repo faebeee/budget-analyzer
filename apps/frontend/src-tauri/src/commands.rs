@@ -9,6 +9,7 @@ use crate::backup::{self, BackupInfo, BackupStatus, UpdateBackupSettingsInput};
 use crate::categories;
 use crate::csv_import::{self, ImportConfig, ImportResult, PersistResult};
 use crate::db;
+use crate::demo::{self, Language};
 use crate::error::{AppError, AppResult};
 use crate::insights::{self, MonthInsights, Subscription};
 use crate::models::{
@@ -32,11 +33,19 @@ fn status(vault: &Vault) -> AppResult<DatabaseStatus> {
     Ok(match guard.as_ref() {
         Some(db) => DatabaseStatus {
             open: true,
-            path: Some(db.path.to_string_lossy().into_owned()),
-            has_saved_password: vault.has_saved_password(&db.path),
+            demo: db.path.is_none(),
+            path: db
+                .path
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned()),
+            has_saved_password: db
+                .path
+                .as_ref()
+                .is_some_and(|path| vault.has_saved_password(path)),
         },
         None => DatabaseStatus {
             open: false,
+            demo: false,
             path: None,
             has_saved_password: false,
         },
@@ -95,7 +104,13 @@ pub fn create_database(
     let path = vault::canonical(&path)?;
     let conn = db::create(&path, &password)?;
     apply_remember(&vault, &path, &password, remember)?;
-    set_open(&vault, OpenDatabase { path, conn })?;
+    set_open(
+        &vault,
+        OpenDatabase {
+            path: Some(path),
+            conn,
+        },
+    )?;
     status(&vault)
 }
 
@@ -106,14 +121,26 @@ pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<Datab
         Some(password) => {
             let conn = db::open(&path, &password)?;
             apply_remember(&vault, &path, &password, input.remember)?;
-            set_open(&vault, OpenDatabase { path, conn })?;
+            set_open(
+                &vault,
+                OpenDatabase {
+                    path: Some(path),
+                    conn,
+                },
+            )?;
         }
         None => {
             let password = vault::keychain_get(&path).ok_or(AppError::WrongPassword)?;
             match db::open(&path, &password) {
                 Ok(conn) => {
                     vault.remember_recent(&path, true)?;
-                    set_open(&vault, OpenDatabase { path, conn })?;
+                    set_open(
+                        &vault,
+                        OpenDatabase {
+                            path: Some(path),
+                            conn,
+                        },
+                    )?;
                 }
                 Err(AppError::WrongPassword) => {
                     // Password was changed elsewhere (e.g. on another device):
@@ -126,6 +153,15 @@ pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<Datab
             }
         }
     }
+    status(&vault)
+}
+
+/// Opens the demo: sample data in memory. It is not added to the recent files
+/// and is gone once it is closed.
+#[tauri::command(async)]
+pub fn open_demo(vault: State<Vault>, language: Language) -> AppResult<DatabaseStatus> {
+    let conn = demo::open(chrono::Local::now().date_naive(), language)?;
+    set_open(&vault, OpenDatabase { path: None, conn })?;
     status(&vault)
 }
 
@@ -149,11 +185,12 @@ pub fn change_password(
         .lock()
         .map_err(|_| AppError::Other("State poisoned".into()))?;
     let db = guard.as_mut().ok_or(AppError::Locked)?;
+    let path = db.file()?;
     // Verify the current password independently of the open connection.
-    drop(db::open(&db.path, &current_password)?);
+    drop(db::open(path, &current_password)?);
     db::change_password(&db.conn, &new_password)?;
-    if vault.has_saved_password(&db.path) {
-        vault::keychain_set(&db.path, &new_password)?;
+    if vault.has_saved_password(path) {
+        vault::keychain_set(path, &new_password)?;
     }
     Ok(())
 }
@@ -169,7 +206,11 @@ pub fn set_remember_password(
             .db
             .lock()
             .map_err(|_| AppError::Other("State poisoned".into()))?;
-        guard.as_ref().ok_or(AppError::Locked)?.path.clone()
+        guard
+            .as_ref()
+            .ok_or(AppError::Locked)?
+            .file()?
+            .to_path_buf()
     };
     if remember {
         let password = password
@@ -372,7 +413,11 @@ fn with_open_path<T>(
         .db
         .lock()
         .map_err(|_| AppError::Other("State poisoned".into()))?;
-    let path = guard.as_ref().ok_or(AppError::Locked)?.path.clone();
+    let path = guard
+        .as_ref()
+        .ok_or(AppError::Locked)?
+        .file()?
+        .to_path_buf();
     f(&mut guard, path)
 }
 

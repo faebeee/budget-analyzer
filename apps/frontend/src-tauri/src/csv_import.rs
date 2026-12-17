@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn persist_skips_duplicates() {
-        let mut conn = open_in_memory();
+        let mut conn = open_in_memory().unwrap();
         let first = persist(&mut conn, CSV, &config()).unwrap();
         assert_eq!((first.created, first.duplicates), (2, 0));
         let second = persist(&mut conn, CSV, &config()).unwrap();
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn identical_rows_in_one_file_are_all_imported_once() {
-        let mut conn = open_in_memory();
+        let mut conn = open_in_memory().unwrap();
         let csv = "x\nx\nDatum;Text;Gutschrift;Belastung\n03.02.2026;Coffee;;-4,50\n03.02.2026;Coffee;;-4,50\n";
         let preview_first = preview(&conn, csv, &config()).unwrap();
         assert!(preview_first.transactions.iter().all(|t| !t.duplicate));

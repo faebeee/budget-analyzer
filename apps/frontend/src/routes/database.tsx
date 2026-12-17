@@ -1,6 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { DatabaseZap, FolderOpen, FolderUp, History, Lock } from "lucide-react";
+import {
+	DatabaseZap,
+	FolderOpen,
+	FolderUp,
+	History,
+	Lock,
+	LogOut,
+} from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import type { BackupInfo } from "#/api/backups";
@@ -43,6 +50,7 @@ import {
 	useCloseDatabase,
 	useDatabaseStatus,
 	useImportFromPostgres,
+	useIsDemo,
 	useSetRememberPassword,
 } from "#/hooks/use-vault";
 import { ApiError } from "#/lib/api-client";
@@ -61,19 +69,43 @@ function errorMessage(error: unknown): string {
 }
 
 function DatabasePage() {
+	const isDemo = useIsDemo();
 	return (
 		<Page>
 			<PageHeader
 				title={m.settings_title()}
 				description={m.settings_subtitle()}
 			/>
-			<div className="space-y-6">
-				<DatabaseFileCard />
-				<BackupCard />
-				<ChangePasswordCard />
-				<PostgresImportCard />
-			</div>
+			{isDemo ? (
+				<DemoCard />
+			) : (
+				<div className="space-y-6">
+					<DatabaseFileCard />
+					<BackupCard />
+					<ChangePasswordCard />
+					<PostgresImportCard />
+				</div>
+			)}
 		</Page>
+	);
+}
+
+/** The demo has no file, so there is nothing to manage here. */
+function DemoCard() {
+	const close = useCloseDatabase();
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{m.demo_database_title()}</CardTitle>
+				<CardDescription>{m.demo_database_body()}</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<Button onClick={() => close.mutate()} disabled={close.isPending}>
+					<LogOut />
+					{m.demo_exit()}
+				</Button>
+			</CardContent>
+		</Card>
 	);
 }
 

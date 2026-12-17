@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn monthly_and_yearly_totals_with_proration() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let food = categories::create(
             &conn,
             CreateCategoryInput {

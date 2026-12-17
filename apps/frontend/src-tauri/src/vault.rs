@@ -13,8 +13,16 @@ const KEYCHAIN_SERVICE: &str = "Budget Analyzer";
 const MAX_RECENT_FILES: usize = 8;
 
 pub struct OpenDatabase {
-    pub path: PathBuf,
+    /// `None`: the demo, which exists only in memory.
+    pub path: Option<PathBuf>,
     pub conn: Connection,
+}
+
+impl OpenDatabase {
+    /// The database file, or an error in the demo.
+    pub fn file(&self) -> AppResult<&Path> {
+        self.path.as_deref().ok_or(AppError::Demo)
+    }
 }
 
 /// Tauri-managed state. `None` means locked: no file open. The connection
@@ -173,6 +181,8 @@ pub struct RecentFile {
 #[serde(rename_all = "camelCase")]
 pub struct DatabaseStatus {
     pub open: bool,
+    /// Sample data in memory, without a file.
+    pub demo: bool,
     pub path: Option<String>,
     pub has_saved_password: bool,
 }

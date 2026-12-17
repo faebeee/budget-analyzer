@@ -9,6 +9,7 @@ import {
 	Lightbulb,
 	List,
 	Lock,
+	LogOut,
 	type LucideIcon,
 	Plus,
 	Repeat,
@@ -20,6 +21,7 @@ import {
 import { type KeyboardEvent, useDeferredValue, useId, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "#/components/ui/dialog";
 import { useTransactionSearch } from "#/hooks/use-transactions";
+import { useIsDemo } from "#/hooks/use-vault";
 import {
 	type CommandId,
 	runCommand,
@@ -87,6 +89,7 @@ export function CommandPalette({
 
 function PaletteBody({ close }: { close: () => void }) {
 	const navigate = useNavigate();
+	const isDemo = useIsDemo();
 	const listId = useId();
 	const [query, setQuery] = useState("");
 	const [active, setActive] = useState(0);
@@ -205,8 +208,8 @@ function PaletteBody({ close }: { close: () => void }) {
 		{
 			id: "lock",
 			group: "actions",
-			label: m.vault_lock(),
-			icon: Lock,
+			label: isDemo ? m.demo_exit() : m.vault_lock(),
+			icon: isDemo ? LogOut : Lock,
 			command: "lock",
 			run: go("lock"),
 		},

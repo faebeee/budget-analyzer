@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn finds_monthly_payments_and_price_changes() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let subs = category(&conn, "Subscriptions");
         add(&conn, "2026-09-05", -30.0, "Mobile plan 0911", Some(subs));
         add(&conn, "2026-10-05", -30.0, "MOBILE PLAN 1011", Some(subs));
@@ -740,7 +740,7 @@ mod tests {
 
     #[test]
     fn forecasts_bills_and_day_to_day_spending() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let groceries = category(&conn, "Groceries");
         let phone = category(&conn, "Phone");
         // History: 310 a month on groceries, bought at irregular intervals
@@ -804,7 +804,7 @@ mod tests {
 
     #[test]
     fn flags_payments_that_stopped() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let gym = category(&conn, "Health");
         for date in ["2026-06-02", "2026-07-02", "2026-08-02", "2026-09-02"] {
             add(&conn, date, -19.0, "FitPass gym", Some(gym));
@@ -815,7 +815,7 @@ mod tests {
 
     #[test]
     fn daily_spend_spikes_and_duplicates() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let dining = category(&conn, "Dining out");
         for month in ["09", "10", "11"] {
             add(
@@ -860,7 +860,7 @@ mod tests {
 
     #[test]
     fn future_month_has_no_reference_day() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         let insights = month_at(&conn, Some("2027-02".into()), day("2026-12-16")).unwrap();
         assert_eq!(insights.reference_day, 0);
         assert_eq!(insights.days_in_month, 28);

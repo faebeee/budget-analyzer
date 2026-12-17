@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn defaults_updates_and_clears_currency() {
-        let conn = open_in_memory();
+        let conn = open_in_memory().unwrap();
         assert_eq!(get(&conn).unwrap().currency, "");
 
         let s = update(

@@ -5,6 +5,7 @@ export type ApiErrorKind =
 	| "notFound"
 	| "badRequest"
 	| "locked"
+	| "demo"
 	| "permissionDenied"
 	| "wrongPassword"
 	| "database"

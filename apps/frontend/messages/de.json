@@ -489,5 +489,13 @@
   "subs_show_again": "{name} wieder anzeigen",
   "subs_show_again_short": "Wieder anzeigen",
   "subs_hidden_toast": "{name} ist ausgeblendet.",
-  "subs_undo": "Rückgängig"
+  "subs_undo": "Rückgängig",
+  "demo_start": "Demo ausprobieren",
+  "demo_start_hint": "Mit Beispieldaten, ohne Datei und Passwort.",
+  "demo_banner": "Du siehst Beispieldaten. Änderungen werden verworfen, wenn du die Demo verlässt.",
+  "demo_label": "Demo",
+  "demo_exit": "Demo beenden",
+  "demo_unavailable": "Das ist in der Demo nicht verfügbar, da sie keine Datenbankdatei hat.",
+  "demo_database_title": "Keine Datenbankdatei in der Demo",
+  "demo_database_body": "Die Demo existiert nur im Arbeitsspeicher und schreibt nie in eine Datei. In deinem eigenen Budget verwaltest du hier die verschlüsselte Datei, ihr Passwort und automatische Backups. Beende dafür die Demo und erstelle eine neue Datenbank."
 }

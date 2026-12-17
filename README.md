@@ -95,6 +95,14 @@ one-time manual install.
   locks the database. Unlock it with the password the database had when that
   backup was made.
 
+## Demo
+
+**Try the demo** on the start screen opens a made-up budget, without a file or
+password. The sample data (`src-tauri/src/demo.rs`) is generated in memory,
+relative to today's date and in the app's language. Everything can be tried
+and edited except what needs a file (password and backups), and it is all gone
+when you exit the demo.
+
 ## Features at a glance
 
 - **Search** (⌘F): all transactions across months, by words in the

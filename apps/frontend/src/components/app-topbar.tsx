@@ -3,6 +3,7 @@ import {
 	CalendarRange,
 	Database,
 	Lock,
+	LogOut,
 	MoreHorizontal,
 	Repeat,
 	Search,
@@ -19,7 +20,7 @@ import {
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { useMonthInsights } from "#/hooks/use-insights";
-import { useCloseDatabase } from "#/hooks/use-vault";
+import { useCloseDatabase, useIsDemo } from "#/hooks/use-vault";
 import { runCommand, shortcutFor, shortcutKeys } from "#/lib/commands";
 import { buildInsights, useDoneInsights } from "#/lib/insights";
 import { currentMonth, currentYear } from "#/lib/periods";
@@ -87,6 +88,7 @@ export function AppTopbar() {
 		select: (state) => state.location.pathname,
 	});
 	const closeDatabase = useCloseDatabase();
+	const isDemo = useIsDemo();
 	const insightCount = useInsightCount();
 
 	return (
@@ -211,8 +213,8 @@ export function AppTopbar() {
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={() => closeDatabase.mutate()}>
-							<Lock />
-							{m.vault_lock()}
+							{isDemo ? <LogOut /> : <Lock />}
+							{isDemo ? m.demo_exit() : m.vault_lock()}
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
