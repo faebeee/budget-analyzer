@@ -362,5 +362,22 @@
   "category_total": "Gesamt",
   "category_weekday_title": "Wann du ausgibst",
   "category_weekday_summary": "{percent} % entfallen auf Werktage, am meisten auf {day} (letzte {months} Monate).",
-  "category_weekday_empty": "Hier gab es in den letzten Monaten keine Ausgaben."
+  "category_weekday_empty": "Hier gab es in den letzten Monaten keine Ausgaben.",
+  "app_update_available_title": "Budget Analyzer {version} ist verfügbar",
+  "app_update_available_description": "Jetzt installieren; danach startet die App neu.",
+  "app_update_install": "Jetzt aktualisieren",
+  "app_update_later": "Später",
+  "app_update_downloading": "Update wird geladen… {percent} %",
+  "app_update_restarting": "Update installiert. Neustart…",
+  "app_update_failed": "Update konnte nicht installiert werden: {error}",
+  "app_settings_updates_title": "Updates",
+  "app_settings_updates_subtitle": "Neue Versionen erscheinen auf GitHub und werden direkt in der App installiert.",
+  "app_settings_updates_version": "Installierte Version: {version}",
+  "app_settings_updates_auto_label": "Automatisch nach Updates suchen",
+  "app_settings_updates_auto_hint": "Beim Start und einmal täglich. Nur die Versionsabfrage geht an GitHub; deine Budgetdaten verlassen dieses Gerät nie.",
+  "app_settings_updates_check": "Nach Updates suchen",
+  "app_settings_updates_checking": "Suche läuft…",
+  "app_settings_updates_current": "Du hast die neueste Version.",
+  "app_settings_updates_available": "Version {version} ist verfügbar.",
+  "app_settings_updates_check_failed": "Suche nach Updates fehlgeschlagen: {error}"
 }

@@ -362,5 +362,22 @@
   "category_total": "Total",
   "category_weekday_title": "When you spend",
   "category_weekday_summary": "{percent} % falls on weekdays, most on {day} (last {months} months).",
-  "category_weekday_empty": "No spending here in the last months."
+  "category_weekday_empty": "No spending here in the last months.",
+  "app_update_available_title": "Budget Analyzer {version} is available",
+  "app_update_available_description": "Install it now; the app restarts afterwards.",
+  "app_update_install": "Update now",
+  "app_update_later": "Later",
+  "app_update_downloading": "Downloading update… {percent}%",
+  "app_update_restarting": "Update installed. Restarting…",
+  "app_update_failed": "Couldn't install the update: {error}",
+  "app_settings_updates_title": "Updates",
+  "app_settings_updates_subtitle": "New versions are published on GitHub and installed from inside the app.",
+  "app_settings_updates_version": "Installed version: {version}",
+  "app_settings_updates_auto_label": "Check for updates automatically",
+  "app_settings_updates_auto_hint": "At launch and once a day. Only the version check goes to GitHub; your budget data never leaves this device.",
+  "app_settings_updates_check": "Check for updates",
+  "app_settings_updates_checking": "Checking…",
+  "app_settings_updates_current": "You have the latest version.",
+  "app_settings_updates_available": "Version {version} is available.",
+  "app_settings_updates_check_failed": "Couldn't check for updates: {error}"
 }

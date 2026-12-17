@@ -49,6 +49,26 @@ The installers are not code-signed, so macOS and Windows warn on first
 launch. On macOS, if it says the app is damaged, run
 `xattr -cr "/Applications/Budget Analyzer.app"` once.
 
+### In-app updates
+
+The app checks the newest release's `latest.json` at launch and once a day,
+offers the new version, and installs it and restarts when you click
+**Update now**. **Settings → Updates** turns the automatic check off (per
+device) and has a **Check for updates** button. Only that request goes to
+GitHub; development builds never check on their own.
+
+Updates are signed, and the app installs only updates signed with the
+updater key. Its public half is `plugins.updater.pubkey` in
+`apps/frontend/src-tauri/tauri.conf.json`; the private half is the
+`TAURI_SIGNING_PRIVATE_KEY` repository secret, and its master copy is
+`~/.tauri/budget-analyzer-updater.key` on the machine that created it.
+Keep a backup of that file (e.g. in a password manager): without it, no
+installed copy of the app can be updated again, and everyone would have to
+reinstall by hand after switching to a new key.
+
+Version 0.1.0 has no updater, so moving from it to a later version is a
+one-time manual install.
+
 ## Database and password
 
 - On first start, choose **Create new database…** and set a password (min. 8

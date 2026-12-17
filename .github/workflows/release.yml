@@ -1,5 +1,6 @@
 # Builds the desktop app for macOS, Windows and Linux whenever a GitHub
-# release is published, and attaches the installers to that release.
+# release is published, and attaches the installers to that release, with
+# signed update packages and latest.json for the in-app updater.
 #
 # The app version comes from the release tag (v1.2.3 or 1.2.3), so the
 # version in tauri.conf.json does not have to be bumped by hand.
@@ -123,6 +124,10 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the update packages; the app installs only updates signed
+          # with this key (public half: plugins.updater.pubkey in
+          # tauri.conf.json).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           projectPath: apps/frontend
           args: ${{ matrix.args }}
@@ -130,3 +135,7 @@ jobs:
           # there is no release, so keep them as workflow artifacts.
           releaseId: ${{ github.event.release.id }}
           uploadWorkflowArtifacts: ${{ github.event_name == 'workflow_dispatch' }}
+          # latest.json lists the newest version for the in-app updater.
+          # Windows updates use the setup.exe installer.
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true

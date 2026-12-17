@@ -9,6 +9,7 @@ import { UnlockScreen } from "#/components/unlock-screen";
 import { useSettings } from "#/hooks/use-settings";
 import { useDatabaseStatus } from "#/hooks/use-vault";
 import { setCurrencyLabel } from "#/lib/format";
+import { useUpdateChecker } from "#/lib/updates";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 
 interface MyRouterContext {
@@ -33,6 +34,7 @@ function SettingsGate() {
 
 function RootComponent() {
 	const { data: status, isPending } = useDatabaseStatus();
+	useUpdateChecker();
 
 	return (
 		<>

@@ -1,5 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
+import type { Update } from "@tauri-apps/plugin-updater";
+import { Check, Loader2, Monitor, Moon, Sun } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader } from "#/components/page";
@@ -13,6 +16,7 @@ import {
 } from "#/components/ui/card";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
+import { Switch } from "#/components/ui/switch";
 import { useSettings, useUpdateSettings } from "#/hooks/use-settings";
 import {
 	FORCED_MODE,
@@ -23,6 +27,13 @@ import {
 	type ThemeMode,
 	useTheme,
 } from "#/lib/theme";
+import {
+	checkForUpdate,
+	installUpdate,
+	offerUpdate,
+	setAutoCheck,
+	useAutoCheck,
+} from "#/lib/updates";
 import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
 
@@ -41,9 +52,9 @@ function SettingsPage() {
 				description={m.app_settings_subtitle()}
 			/>
 			<div className="space-y-6">
-				{" "}
 				<AppearanceCard />
 				{settings && <CurrencyCard initialCurrency={settings.currency} />}
+				<UpdatesCard />
 			</div>
 		</Page>
 	);
@@ -367,6 +378,103 @@ function CurrencyCard({ initialCurrency }: { initialCurrency: string }) {
 						)}
 					</div>
 				</form>
+			</CardContent>
+		</Card>
+	);
+}
+
+type CheckState =
+	| { status: "idle" }
+	| { status: "checking" }
+	| { status: "current" }
+	| { status: "available"; update: Update }
+	| { status: "failed"; error: string };
+
+function UpdatesCard() {
+	const autoCheck = useAutoCheck();
+	const switchId = useId();
+	const hintId = useId();
+	const [state, setState] = useState<CheckState>({ status: "idle" });
+	const { data: version } = useQuery({
+		queryKey: ["app-version"],
+		queryFn: getVersion,
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+
+	const checkNow = async () => {
+		setState({ status: "checking" });
+		try {
+			const update = await checkForUpdate();
+			if (update) {
+				setState({ status: "available", update });
+				offerUpdate(update);
+			} else {
+				setState({ status: "current" });
+			}
+		} catch (error) {
+			setState({
+				status: "failed",
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	};
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{m.app_settings_updates_title()}</CardTitle>
+				<CardDescription>{m.app_settings_updates_subtitle()}</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-6">
+				<div className="flex items-start gap-3">
+					<Switch
+						id={switchId}
+						checked={autoCheck}
+						onCheckedChange={setAutoCheck}
+						aria-describedby={hintId}
+						className="mt-0.5"
+					/>
+					<div className="grid gap-1">
+						<Label htmlFor={switchId}>
+							{m.app_settings_updates_auto_label()}
+						</Label>
+						<p id={hintId} className="text-xs text-muted-foreground">
+							{m.app_settings_updates_auto_hint()}
+						</p>
+					</div>
+				</div>
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+					{state.status === "available" ? (
+						<Button onClick={() => void installUpdate(state.update)}>
+							{m.app_update_install()}
+						</Button>
+					) : (
+						<Button
+							variant="outline"
+							onClick={checkNow}
+							disabled={state.status === "checking"}
+						>
+							{state.status === "checking" && (
+								<Loader2 className="animate-spin" aria-hidden />
+							)}
+							{state.status === "checking"
+								? m.app_settings_updates_checking()
+								: m.app_settings_updates_check()}
+						</Button>
+					)}
+					<p className="text-sm text-muted-foreground" aria-live="polite">
+						{state.status === "current" && m.app_settings_updates_current()}
+						{state.status === "available" &&
+							m.app_settings_updates_available({
+								version: state.update.version,
+							})}
+						{state.status === "failed" &&
+							m.app_settings_updates_check_failed({ error: state.error })}
+						{(state.status === "idle" || state.status === "checking") &&
+							version &&
+							m.app_settings_updates_version({ version })}
+					</p>
+				</div>
 			</CardContent>
 		</Card>
 	);
