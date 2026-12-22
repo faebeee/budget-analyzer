@@ -11,6 +11,7 @@ use crate::csv_import::{self, ImportConfig, ImportResult, PersistResult};
 use crate::db;
 use crate::demo::{self, Language};
 use crate::error::{AppError, AppResult};
+use crate::goals::{self, CreateGoalInput, Goal, UpdateGoalInput};
 use crate::insights::{self, MonthInsights, Subscription};
 use crate::models::{
     Category, CreateCategoryInput, CreateTransactionInput, SuggestedCategory, Transaction,
@@ -266,6 +267,35 @@ pub fn update_category(
 #[tauri::command(async)]
 pub fn delete_category(vault: State<Vault>, id: i64) -> AppResult<Category> {
     vault.with_conn(|c| categories::remove(c, id))
+}
+
+// ---------------------------------------------------------------------------
+// Goals
+// ---------------------------------------------------------------------------
+
+#[tauri::command(async)]
+pub fn list_goals(vault: State<Vault>) -> AppResult<Vec<Goal>> {
+    vault.with_conn(|c| goals::list(c))
+}
+
+#[tauri::command(async)]
+pub fn get_goal(vault: State<Vault>, id: i64) -> AppResult<Goal> {
+    vault.with_conn(|c| goals::get(c, id))
+}
+
+#[tauri::command(async)]
+pub fn create_goal(vault: State<Vault>, input: CreateGoalInput) -> AppResult<Goal> {
+    vault.with_conn(|c| goals::create(c, input))
+}
+
+#[tauri::command(async)]
+pub fn update_goal(vault: State<Vault>, id: i64, input: UpdateGoalInput) -> AppResult<Goal> {
+    vault.with_conn(|c| goals::update(c, id, input))
+}
+
+#[tauri::command(async)]
+pub fn delete_goal(vault: State<Vault>, id: i64) -> AppResult<Goal> {
+    vault.with_conn(|c| goals::remove(c, id))
 }
 
 // ---------------------------------------------------------------------------

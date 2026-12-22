@@ -4,6 +4,7 @@ import {
 	categoriesApi,
 	type UpdateCategoryInput,
 } from "#/api/categories";
+import { goalsQueryKey } from "#/hooks/use-goals";
 
 export const categoriesQueryKey = ["categories"] as const;
 
@@ -20,6 +21,8 @@ export function useCreateCategory() {
 		mutationFn: (input: CreateCategoryInput) => categoriesApi.create(input),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
+			// Goals show their category's name and type.
+			queryClient.invalidateQueries({ queryKey: goalsQueryKey });
 		},
 	});
 }
@@ -31,6 +34,8 @@ export function useUpdateCategory() {
 			categoriesApi.update(id, input),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
+			// Goals show their category's name and type.
+			queryClient.invalidateQueries({ queryKey: goalsQueryKey });
 		},
 	});
 }
@@ -41,6 +46,8 @@ export function useDeleteCategory() {
 		mutationFn: (id: number) => categoriesApi.remove(id),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
+			// Goals show their category's name and type.
+			queryClient.invalidateQueries({ queryKey: goalsQueryKey });
 		},
 	});
 }

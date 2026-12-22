@@ -31,6 +31,7 @@ type MainTarget =
 	| "/analytics/monthly"
 	| "/transactions"
 	| "/categories"
+	| "/goals"
 	| "/insights";
 
 interface MainEntry {
@@ -55,6 +56,7 @@ const mainItems: MainEntry[] = [
 		search: () => ({ month: currentMonth() }),
 	},
 	{ title: m.nav_categories, to: "/categories", also: "/category/" },
+	{ title: m.nav_goals, to: "/goals", also: "/goal/" },
 	{
 		title: m.nav_insights,
 		to: "/insights",

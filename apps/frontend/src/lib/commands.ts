@@ -11,6 +11,7 @@ export type CommandId =
 	| "go-categories"
 	| "go-insights"
 	| "go-subscriptions"
+	| "go-goals"
 	| "search"
 	| "command-menu"
 	| "shortcuts"
@@ -43,6 +44,7 @@ export const SHORTCUTS: Shortcut[] = [
 	{ command: "go-categories", key: "3", label: m.nav_categories },
 	{ command: "go-insights", key: "4", label: m.nav_insights },
 	{ command: "go-subscriptions", key: "5", label: m.nav_subscriptions },
+	{ command: "go-goals", key: "6", label: m.nav_goals },
 	{ command: "settings", key: ",", label: m.nav_settings },
 	{ command: "backup", key: "b", shift: true, label: m.shortcut_backup },
 	{ command: "lock", key: "l", label: m.vault_lock },

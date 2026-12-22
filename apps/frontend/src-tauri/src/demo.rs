@@ -17,7 +17,8 @@ use crate::categories;
 use crate::dates::{now_storage, to_storage};
 use crate::db;
 use crate::error::AppResult;
-use crate::models::{CategoryType, CreateCategoryInput};
+use crate::goals::{self, CreateGoalInput};
+use crate::models::{from_cents, CategoryType, CreateCategoryInput};
 use crate::settings::{self, UpdateSettingsInput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -53,6 +54,7 @@ enum Cat {
     Leisure,
     Travel,
     Insurance,
+    Savings,
 }
 
 /// In the order of `Cat`: name, type and monthly limit.
@@ -85,6 +87,31 @@ const CATEGORIES: &[(Text, CategoryType, f64)] = &[
     (("Leisure", "Freizeit"), CategoryType::Expense, 120.0),
     (("Travel", "Reisen"), CategoryType::Expense, 150.0),
     (("Insurance", "Versicherungen"), CategoryType::Expense, 40.0),
+    (("Savings", "Sparen"), CategoryType::Expense, 400.0),
+];
+
+/// Money moved to savings each month: the day, and the cents in turn. The
+/// description alternates, as one standing order would be taken for a
+/// subscription.
+const SAVINGS_DAY: u32 = 25;
+const SAVINGS: [Text; 2] = [
+    ("Transfer to savings account", "Übertrag aufs Sparkonto"),
+    ("Savings top-up", "Sparkonto aufstocken"),
+];
+const SAVINGS_CENTS: [i64; 3] = [-35_000, -30_000, -40_000];
+
+/// Sample goals: name, target and starting cents, whether the savings
+/// category tracks it, and its start and length in months, counted from
+/// January of last year (tracked) or from this month (not tracked).
+const GOALS: &[(Text, i64, i64, bool, u32)] = &[
+    (
+        ("Emergency fund", "Notgroschen"),
+        1_500_000,
+        200_000,
+        true,
+        36,
+    ),
+    (("New laptop", "Neuer Laptop"), 240_000, 60_000, false, 10),
 ];
 
 /// Charged once a month: description, category, day and cents.
@@ -431,6 +458,15 @@ fn entries(today: NaiveDate, language: Language) -> Vec<Entry> {
             }
         }
 
+        let index = (first.year() * 12 + month as i32) as usize;
+        add(
+            first.with_day(SAVINGS_DAY),
+            SAVINGS[index % 2],
+            Some(Cat::Savings),
+            SAVINGS_CENTS[index % 3],
+            false,
+        );
+
         let mut random = Random(first.year() as u64 * 12 + u64::from(month));
         for &(text, category, times, min, max) in EVERYDAY {
             // One purchase at a random day in each equal part of the month.
@@ -511,6 +547,22 @@ fn seed(conn: &mut Connection, today: NaiveDate, language: Language) -> AppResul
             ])?;
         }
     }
+    let first_tracked = NaiveDate::from_ymd_opt(today.year() - 1, 1, 1).expect("January 1 exists");
+    let this_month = today.with_day(1).expect("day 1 exists");
+    for &(name, target, starting, tracked, months) in GOALS {
+        let start = if tracked { first_tracked } else { this_month };
+        goals::create(
+            &tx,
+            CreateGoalInput {
+                name: language.pick(name).to_string(),
+                target: from_cents(target),
+                starting_amount: from_cents(starting),
+                category_id: tracked.then(|| category_ids[Cat::Savings as usize]),
+                start_date: start.to_string(),
+                target_date: (start + Months::new(months)).to_string(),
+            },
+        )?;
+    }
     settings::update(
         &tx,
         UpdateSettingsInput {
@@ -531,7 +583,6 @@ pub fn open(today: NaiveDate, language: Language) -> AppResult<Connection> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::from_cents;
     use crate::{analytics, insights, transactions};
 
     fn day(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -540,7 +591,7 @@ mod tests {
 
     #[test]
     fn categories_line_up_with_the_enum() {
-        assert_eq!(CATEGORIES.len(), Cat::Insurance as usize + 1);
+        assert_eq!(CATEGORIES.len(), Cat::Savings as usize + 1);
         assert_eq!(CATEGORIES[Cat::Groceries as usize].0 .0, "Groceries");
         assert_eq!(CATEGORIES[Cat::Travel as usize].0 .0, "Travel");
     }
@@ -590,6 +641,15 @@ mod tests {
                     "{today}"
                 );
             }
+            let savings = language.pick(CATEGORIES[Cat::Savings as usize].0);
+            assert!(
+                found.spikes.iter().all(|s| s.category_name != savings),
+                "{today}"
+            );
+
+            let goals = goals::list(&conn).unwrap();
+            assert_eq!(goals.len(), GOALS.len(), "{today}");
+            assert!(goals.iter().any(|g| !g.contributions.is_empty()), "{today}");
 
             let current = transactions::list(&conn, Some(month.clone())).unwrap();
             let unsorted: Vec<_> = current.iter().filter(|t| t.category.is_none()).collect();

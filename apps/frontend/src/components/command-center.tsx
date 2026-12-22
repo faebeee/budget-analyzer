@@ -57,6 +57,9 @@ export function CommandCenter() {
 			case "go-subscriptions":
 				navigate({ to: "/subscriptions" });
 				break;
+			case "go-goals":
+				navigate({ to: "/goals", search: {} });
+				break;
 			case "search":
 				navigate({ to: "/search", search: {} });
 				break;

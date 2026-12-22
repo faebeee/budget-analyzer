@@ -7,6 +7,7 @@ mod dates;
 mod db;
 mod demo;
 mod error;
+mod goals;
 mod insights;
 mod models;
 mod pg_import;
@@ -64,6 +65,7 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
             &item("go-categories", "Categories", "CmdOrCtrl+3")?,
             &item("go-insights", "Insights", "CmdOrCtrl+4")?,
             &item("go-subscriptions", "Subscriptions", "CmdOrCtrl+5")?,
+            &item("go-goals", "Goals", "CmdOrCtrl+6")?,
             &PredefinedMenuItem::separator(app)?,
             &item("search", "Search Transactions", "CmdOrCtrl+F")?,
             &item("command-menu", "Command Menu…", "CmdOrCtrl+K")?,
@@ -116,6 +118,11 @@ pub fn run() {
             commands::create_category,
             commands::update_category,
             commands::delete_category,
+            commands::list_goals,
+            commands::get_goal,
+            commands::create_goal,
+            commands::update_goal,
+            commands::delete_goal,
             commands::list_transactions,
             commands::search_transactions,
             commands::list_transaction_months,

@@ -47,6 +47,22 @@ CREATE TABLE setting (
     value TEXT NOT NULL
 );
 "#,
+    r#"
+CREATE TABLE goal (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT    NOT NULL,
+    target_cents   INTEGER NOT NULL,
+    starting_cents INTEGER NOT NULL DEFAULT 0,
+    category_id    INTEGER REFERENCES category (id) ON DELETE SET NULL,
+    start_date     TEXT    NOT NULL,
+    target_date    TEXT    NOT NULL,
+    achieved_at    TEXT,
+    created_at     TEXT    NOT NULL,
+    updated_at     TEXT    NOT NULL
+);
+
+CREATE INDEX idx_goal_category ON goal (category_id);
+"#,
 ];
 
 pub(crate) fn is_permission_denied(error: &std::io::Error) -> bool {

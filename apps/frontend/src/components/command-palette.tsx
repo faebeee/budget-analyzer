@@ -16,6 +16,7 @@ import {
 	Search,
 	Settings,
 	Shapes,
+	Target,
 	Upload,
 } from "lucide-react";
 import { type KeyboardEvent, useDeferredValue, useId, useState } from "react";
@@ -127,6 +128,14 @@ function PaletteBody({ close }: { close: () => void }) {
 			run: go("go-categories"),
 		},
 		{
+			id: "goals",
+			group: "pages",
+			label: m.nav_goals(),
+			icon: Target,
+			command: "go-goals",
+			run: go("go-goals"),
+		},
+		{
 			id: "insights",
 			group: "pages",
 			label: m.nav_insights(),
@@ -188,6 +197,13 @@ function PaletteBody({ close }: { close: () => void }) {
 			icon: Plus,
 			command: "new-transaction",
 			run: go("new-transaction"),
+		},
+		{
+			id: "new-goal",
+			group: "actions",
+			label: m.goals_add(),
+			icon: Target,
+			run: () => navigate({ to: "/goals", search: { new: true } }),
 		},
 		{
 			id: "backup",

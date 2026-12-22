@@ -7,6 +7,7 @@ import { CategoryType } from "#/api/categories";
 import type { MonthInsights } from "#/api/insights";
 import { AnimatedNumber } from "#/components/animated-number";
 import { BudgetEnvelopes } from "#/components/budget-envelopes";
+import { GoalsTile } from "#/components/overview/goals-tile";
 import { MoneyFlow } from "#/components/overview/money-flow";
 import { PaceChart } from "#/components/overview/pace-chart";
 import { SavingsRing } from "#/components/overview/savings-ring";
@@ -298,8 +299,10 @@ function OverviewTiles({
 				</Tile>
 			</div>
 
+			<GoalsTile index={5} />
+
 			<div className="flex flex-wrap items-start gap-4">
-				<Tile index={5} labelledBy="where-heading" className="flex-[3_1_34rem]">
+				<Tile index={6} labelledBy="where-heading" className="flex-[3_1_34rem]">
 					<TileHeader
 						id="where-heading"
 						title={m.envelope_section_spending()}
@@ -322,7 +325,7 @@ function OverviewTiles({
 						<Notice>{m.analytics_empty()}</Notice>
 					)}
 				</Tile>
-				<ForYou insights={insights} month={month} index={6} />
+				<ForYou insights={insights} month={month} index={7} />
 			</div>
 		</div>
 	);
