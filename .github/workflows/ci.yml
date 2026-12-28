@@ -64,9 +64,10 @@ jobs:
           - name: Linux
             runner: ubuntu-22.04
     runs-on: ${{ matrix.runner }}
+    # Not bash: on Windows it finds Git's Perl first, which lacks modules that
+    # building OpenSSL needs.
     defaults:
       run:
-        shell: bash
         working-directory: apps/frontend/src-tauri
     steps:
       - uses: actions/checkout@v7
