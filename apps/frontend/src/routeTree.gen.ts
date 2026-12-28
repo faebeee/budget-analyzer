@@ -23,6 +23,12 @@ import { Route as AnalyticsMonthlyRouteImport } from './routes/analytics/monthly
 import { Route as AnalyticsYearlyRouteImport } from './routes/analytics/yearly'
 import { Route as CategoryCategoryIdRouteImport } from './routes/category.$categoryId'
 import { Route as GoalGoalIdRouteImport } from './routes/goal.$goalId'
+import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
+import { Route as SettingsCurrencyRouteImport } from './routes/settings.currency'
+import { Route as SettingsImportPresetsRouteImport } from './routes/settings.import-presets'
+import { Route as SettingsReportRouteImport } from './routes/settings.report'
+import { Route as SettingsUpdatesRouteImport } from './routes/settings.updates'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -94,6 +100,36 @@ const GoalGoalIdRoute = GoalGoalIdRouteImport.update({
   path: '/goal/$goalId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
+  id: '/appearance',
+  path: '/appearance',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsCurrencyRoute = SettingsCurrencyRouteImport.update({
+  id: '/currency',
+  path: '/currency',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsImportPresetsRoute = SettingsImportPresetsRouteImport.update({
+  id: '/import-presets',
+  path: '/import-presets',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsReportRoute = SettingsReportRouteImport.update({
+  id: '/report',
+  path: '/report',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsUpdatesRoute = SettingsUpdatesRouteImport.update({
+  id: '/updates',
+  path: '/updates',
+  getParentRoute: () => SettingsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -103,13 +139,19 @@ export interface FileRoutesByFullPath {
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
   '/category/$categoryId': typeof CategoryCategoryIdRoute
   '/goal/$goalId': typeof GoalGoalIdRoute
+  '/settings/appearance': typeof SettingsAppearanceRoute
+  '/settings/currency': typeof SettingsCurrencyRoute
+  '/settings/import-presets': typeof SettingsImportPresetsRoute
+  '/settings/report': typeof SettingsReportRoute
+  '/settings/updates': typeof SettingsUpdatesRoute
+  '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -119,13 +161,18 @@ export interface FileRoutesByTo {
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
   '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
   '/category/$categoryId': typeof CategoryCategoryIdRoute
   '/goal/$goalId': typeof GoalGoalIdRoute
+  '/settings/appearance': typeof SettingsAppearanceRoute
+  '/settings/currency': typeof SettingsCurrencyRoute
+  '/settings/import-presets': typeof SettingsImportPresetsRoute
+  '/settings/report': typeof SettingsReportRoute
+  '/settings/updates': typeof SettingsUpdatesRoute
+  '/settings': typeof SettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -136,13 +183,19 @@ export interface FileRoutesById {
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
   '/analytics/monthly': typeof AnalyticsMonthlyRoute
   '/analytics/yearly': typeof AnalyticsYearlyRoute
   '/category/$categoryId': typeof CategoryCategoryIdRoute
   '/goal/$goalId': typeof GoalGoalIdRoute
+  '/settings/appearance': typeof SettingsAppearanceRoute
+  '/settings/currency': typeof SettingsCurrencyRoute
+  '/settings/import-presets': typeof SettingsImportPresetsRoute
+  '/settings/report': typeof SettingsReportRoute
+  '/settings/updates': typeof SettingsUpdatesRoute
+  '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -161,6 +214,12 @@ export interface FileRouteTypes {
     | '/analytics/yearly'
     | '/category/$categoryId'
     | '/goal/$goalId'
+    | '/settings/appearance'
+    | '/settings/currency'
+    | '/settings/import-presets'
+    | '/settings/report'
+    | '/settings/updates'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -170,13 +229,18 @@ export interface FileRouteTypes {
     | '/import'
     | '/insights'
     | '/search'
-    | '/settings'
     | '/subscriptions'
     | '/transactions'
     | '/analytics/monthly'
     | '/analytics/yearly'
     | '/category/$categoryId'
     | '/goal/$goalId'
+    | '/settings/appearance'
+    | '/settings/currency'
+    | '/settings/import-presets'
+    | '/settings/report'
+    | '/settings/updates'
+    | '/settings'
   id:
     | '__root__'
     | '/'
@@ -193,6 +257,12 @@ export interface FileRouteTypes {
     | '/analytics/yearly'
     | '/category/$categoryId'
     | '/goal/$goalId'
+    | '/settings/appearance'
+    | '/settings/currency'
+    | '/settings/import-presets'
+    | '/settings/report'
+    | '/settings/updates'
+    | '/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -203,7 +273,7 @@ export interface RootRouteChildren {
   ImportRoute: typeof ImportRoute
   InsightsRoute: typeof InsightsRoute
   SearchRoute: typeof SearchRoute
-  SettingsRoute: typeof SettingsRoute
+  SettingsRoute: typeof SettingsRouteWithChildren
   SubscriptionsRoute: typeof SubscriptionsRoute
   TransactionsRoute: typeof TransactionsRoute
   AnalyticsMonthlyRoute: typeof AnalyticsMonthlyRoute
@@ -312,8 +382,72 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GoalGoalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/': {
+      id: '/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/appearance': {
+      id: '/settings/appearance'
+      path: '/appearance'
+      fullPath: '/settings/appearance'
+      preLoaderRoute: typeof SettingsAppearanceRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/currency': {
+      id: '/settings/currency'
+      path: '/currency'
+      fullPath: '/settings/currency'
+      preLoaderRoute: typeof SettingsCurrencyRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/import-presets': {
+      id: '/settings/import-presets'
+      path: '/import-presets'
+      fullPath: '/settings/import-presets'
+      preLoaderRoute: typeof SettingsImportPresetsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/report': {
+      id: '/settings/report'
+      path: '/report'
+      fullPath: '/settings/report'
+      preLoaderRoute: typeof SettingsReportRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/updates': {
+      id: '/settings/updates'
+      path: '/updates'
+      fullPath: '/settings/updates'
+      preLoaderRoute: typeof SettingsUpdatesRouteImport
+      parentRoute: typeof SettingsRoute
+    }
   }
 }
+
+interface SettingsRouteChildren {
+  SettingsAppearanceRoute: typeof SettingsAppearanceRoute
+  SettingsCurrencyRoute: typeof SettingsCurrencyRoute
+  SettingsImportPresetsRoute: typeof SettingsImportPresetsRoute
+  SettingsReportRoute: typeof SettingsReportRoute
+  SettingsUpdatesRoute: typeof SettingsUpdatesRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+}
+
+const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsAppearanceRoute: SettingsAppearanceRoute,
+  SettingsCurrencyRoute: SettingsCurrencyRoute,
+  SettingsImportPresetsRoute: SettingsImportPresetsRoute,
+  SettingsReportRoute: SettingsReportRoute,
+  SettingsUpdatesRoute: SettingsUpdatesRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+}
+
+const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
+  SettingsRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -323,7 +457,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportRoute: ImportRoute,
   InsightsRoute: InsightsRoute,
   SearchRoute: SearchRoute,
-  SettingsRoute: SettingsRoute,
+  SettingsRoute: SettingsRouteWithChildren,
   SubscriptionsRoute: SubscriptionsRoute,
   TransactionsRoute: TransactionsRoute,
   AnalyticsMonthlyRoute: AnalyticsMonthlyRoute,

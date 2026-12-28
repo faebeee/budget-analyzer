@@ -1,16 +1,19 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useTable } from "@tanstack/react-table";
 import {
 	AlertTriangle,
 	Database,
 	FileUp,
+	Pencil,
+	Save,
+	Settings2,
 	Undo2,
 	Upload,
 	X,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { ImportConfig, ParsedTransaction, SkippedRow } from "#/api/import";
+import type { ParsedTransaction, SkippedRow } from "#/api/import";
 import {
 	DataTable,
 	DataTableCell,
@@ -18,7 +21,9 @@ import {
 	DataTableHead,
 	dataTableFeatures,
 } from "#/components/data-table";
+import { ImportMappingFields } from "#/components/import-mapping-fields";
 import { Page, PageHeader } from "#/components/page";
+import { mappingError, PresetDialog } from "#/components/preset-dialog";
 import { Button } from "#/components/ui/button";
 import {
 	Card,
@@ -27,7 +32,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "#/components/ui/card";
-import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import {
 	Select,
@@ -36,17 +40,25 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
-import { useImportPersist, useImportPreview } from "#/hooks/use-import";
+import {
+	useImportColumns,
+	useImportPersist,
+	useImportPreview,
+} from "#/hooks/use-import";
 import { toastError } from "#/lib/error-toast";
 import { formatCurrency } from "#/lib/format";
 import {
-	type AmountMode,
+	buildConfig,
 	CUSTOM_PRESET,
-	IMPORT_PRESETS,
+	type ImportPreset,
 	loadImportChoice,
+	loadSavedPresets,
 	type Mapping,
-	presetMapping,
+	savedPresetId,
 	saveImportChoice,
+	storeSavedPresets,
+	usedColumns,
+	withPreset,
 } from "#/lib/import-presets";
 import {
 	isCsvFile,
@@ -61,25 +73,8 @@ export const Route = createFileRoute("/import")({
 	component: ImportPage,
 });
 
-function buildConfig(mapping: Mapping): ImportConfig | null {
-	const headerRowIndex = Number(mapping.headerRowIndex);
-	if (!Number.isInteger(headerRowIndex) || headerRowIndex < 0) return null;
-
-	return {
-		delimiter: mapping.delimiter,
-		headerRowIndex,
-		dateColumn: mapping.dateColumn,
-		dateFormat: mapping.dateFormat,
-		descriptionColumn: mapping.descriptionColumn,
-		decimalSeparator: mapping.decimalSeparator,
-		...(mapping.amountMode === "single"
-			? { amountColumn: mapping.amountColumn }
-			: {
-					creditColumn: mapping.creditColumn,
-					debitColumn: mapping.debitColumn,
-				}),
-	};
-}
+/** Date, description and amount. */
+const MIN_COLUMNS = 3;
 
 /** A previewed transaction and its position in the parsed file. */
 type PreviewRow = ParsedTransaction & { index: number };
@@ -230,44 +225,64 @@ function ImportPage() {
 		useState(loadImportChoice);
 	const [preset, setPreset] = useState(initialPreset);
 	const [file, setFile] = useState<File | null>(null);
-	const [delimiter, setDelimiter] = useState(initial.delimiter);
-	const [headerRowIndex, setHeaderRowIndex] = useState(initial.headerRowIndex);
-	const [dateColumn, setDateColumn] = useState(initial.dateColumn);
-	const [dateFormat, setDateFormat] = useState(initial.dateFormat);
-	const [descriptionColumn, setDescriptionColumn] = useState(
-		initial.descriptionColumn,
-	);
-	const [amountMode, setAmountMode] = useState<AmountMode>(initial.amountMode);
-	const [amountColumn, setAmountColumn] = useState(initial.amountColumn);
-	const [creditColumn, setCreditColumn] = useState(initial.creditColumn);
-	const [debitColumn, setDebitColumn] = useState(initial.debitColumn);
-	const [decimalSeparator, setDecimalSeparator] = useState(
-		initial.decimalSeparator,
-	);
+	const [mapping, setMapping] = useState(initial);
+	const [savedPresets, setSavedPresets] = useState(loadSavedPresets);
+	/** The saved preset whose settings are being edited, by name. */
+	const [editedName, setEditedName] = useState("");
+	const [saveOpen, setSaveOpen] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [dragging, setDragging] = useState(false);
 	/** Positions of the previewed transactions the user removed. */
 	const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
-	const customMapping: Mapping = {
-		delimiter,
-		headerRowIndex,
-		dateColumn,
-		dateFormat,
-		descriptionColumn,
-		amountMode,
-		amountColumn,
-		creditColumn,
-		debitColumn,
-		decimalSeparator,
-	};
+	const change = (fields: Partial<Mapping>) =>
+		setMapping((current) => ({ ...current, ...fields }));
+	const savedPreset = savedPresets.find((item) => item.id === preset);
 	const isCustom = preset === CUSTOM_PRESET;
-	const config = buildConfig(presetMapping(preset) ?? customMapping);
+	const usedMapping = savedPreset?.mapping ?? mapping;
 
 	const choosePreset = (value: string) => {
 		setPreset(value);
+		setEditedName("");
 		setFormError(null);
 		// The preview was made with the other mapping.
 		preview.reset();
+	};
+
+	const columnQuery = useImportColumns(
+		isCustom ? file : null,
+		mapping.delimiter,
+		buildConfig(mapping)?.headerRowIndex,
+	);
+	// Without a file, the previous file's columns would still be there.
+	const columnNames = (isCustom && file && columnQuery.data) || [];
+	const openSave = () => {
+		const error = mappingError(mapping);
+		setFormError(error);
+		setSaveOpen(error === null);
+	};
+
+	const savePreset = (name: string) => {
+		const id = savedPresetId(name);
+		const presets = withPreset(savedPresets, name, mapping);
+		try {
+			storeSavedPresets(presets);
+		} catch (error) {
+			toastError(error);
+			return;
+		}
+		saveImportChoice(id, mapping);
+		setSavedPresets(presets);
+		// Not choosePreset: the preview was made with these settings.
+		setPreset(id);
+		setSaveOpen(false);
+		setEditedName("");
+		toast.success(m.import_preset_saved({ name }));
+	};
+
+	const editPreset = (edited: ImportPreset) => {
+		setMapping(edited.mapping);
+		choosePreset(CUSTOM_PRESET);
+		setEditedName(edited.name);
 	};
 
 	const runPreview = async (chosen: File | null) => {
@@ -278,15 +293,28 @@ function ImportPage() {
 			return;
 		}
 
-		if (!config) {
-			setFormError(m.import_header_row_invalid());
+		const config = buildConfig(usedMapping);
+		const invalid = mappingError(usedMapping);
+		if (!config || invalid) {
+			setFormError(invalid);
+			return;
+		}
+
+		// Every row would be skipped. A file that was just dropped has no
+		// known columns yet, and is simply tried.
+		if (
+			chosen === file &&
+			columnNames.length > 0 &&
+			!usedColumns(mapping).every((name) => columnNames.includes(name))
+		) {
+			setFormError(m.import_columns_required());
 			return;
 		}
 
 		setRemoved(new Set());
 		try {
 			await preview.mutateAsync({ file: chosen, config });
-			saveImportChoice(preset, customMapping);
+			saveImportChoice(preset, mapping);
 		} catch (error) {
 			toastError(error);
 		}
@@ -368,6 +396,7 @@ function ImportPage() {
 	const canPersist = newCount > 0 && !persist.isPending;
 
 	const isPersisting = persist.isPending;
+	const busy = preview.isPending || isPersisting;
 	const columns = useMemo<DataTableColumnDef<PreviewRow, unknown>[]>(
 		() => [
 			...previewColumns,
@@ -421,6 +450,16 @@ function ImportPage() {
 
 	return (
 		<Page>
+			{saveOpen && (
+				<PresetDialog
+					title={m.import_preset_save_title()}
+					description={m.import_preset_save_body()}
+					initialName={editedName}
+					savedPresets={savedPresets}
+					onSave={savePreset}
+					onCancel={() => setSaveOpen(false)}
+				/>
+			)}
 			<PageHeader title={m.import_title()} description={m.import_subtitle()} />
 
 			<Card className="mt-8">
@@ -468,170 +507,88 @@ function ImportPage() {
 							</label>
 						</div>
 
-						<div className="grid gap-2">
-							<Label htmlFor="import-preset">{m.import_preset()}</Label>
-							<Select
-								value={preset}
-								onValueChange={choosePreset}
-								disabled={preview.isPending || persist.isPending}
-							>
-								<SelectTrigger id="import-preset" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{IMPORT_PRESETS.map((item) => (
-										<SelectItem key={item.id} value={item.id}>
-											{item.name}
+						{savedPresets.length > 0 && (
+							<div className="grid gap-2">
+								<Label htmlFor="import-preset">{m.import_preset()}</Label>
+								<Select
+									value={preset}
+									onValueChange={(value) => {
+										// Radix reports "" while a just saved preset is not listed yet.
+										if (value) choosePreset(value);
+									}}
+									disabled={busy}
+								>
+									<SelectTrigger id="import-preset" className="w-full">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{savedPresets.map((item) => (
+											<SelectItem key={item.id} value={item.id}>
+												{item.name}
+											</SelectItem>
+										))}
+										<SelectItem value={CUSTOM_PRESET}>
+											{m.import_preset_custom()}
 										</SelectItem>
-									))}
-									<SelectItem value={CUSTOM_PRESET}>
-										{m.import_preset_custom()}
-									</SelectItem>
-								</SelectContent>
-							</Select>
-						</div>
+									</SelectContent>
+								</Select>
+								<div className="flex gap-2">
+									{savedPreset && (
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={busy}
+											onClick={() => editPreset(savedPreset)}
+										>
+											<Pencil />
+											{m.import_preset_edit()}
+										</Button>
+									)}
+									<Button asChild variant="ghost" size="sm">
+										<Link to="/settings/import-presets">
+											<Settings2 />
+											{m.import_presets_manage()}
+										</Link>
+									</Button>
+								</div>
+							</div>
+						)}
 
 						{isCustom && (
 							<>
-								<div className="grid grid-cols-2 gap-4">
-									<div className="grid gap-2">
-										<Label htmlFor="import-delimiter">
-											{m.import_delimiter()}
-										</Label>
-										<Input
-											id="import-delimiter"
-											value={delimiter}
-											onChange={(event) => setDelimiter(event.target.value)}
-										/>
-									</div>
-									<div className="grid gap-2">
-										<Label htmlFor="import-header-row">
-											{m.import_header_row()}
-										</Label>
-										<Input
-											id="import-header-row"
-											type="number"
-											min="0"
-											value={headerRowIndex}
-											onChange={(event) =>
-												setHeaderRowIndex(event.target.value)
-											}
-										/>
-									</div>
-								</div>
+								<ImportMappingFields
+									mapping={mapping}
+									columns={columnNames}
+									onChange={change}
+									hint={
+										<p
+											aria-live="polite"
+											className="-mt-3 text-xs text-muted-foreground"
+										>
+											{!file
+												? m.import_columns_no_file()
+												: columnQuery.isPending
+													? null
+													: columnNames.length >= MIN_COLUMNS
+														? m.import_columns_found({
+																count: String(columnNames.length),
+															})
+														: m.import_columns_check()}
+										</p>
+									}
+								/>
 
-								<div className="grid grid-cols-2 gap-4">
-									<div className="grid gap-2">
-										<Label htmlFor="import-date-column">
-											{m.import_date_column()}
-										</Label>
-										<Input
-											id="import-date-column"
-											value={dateColumn}
-											onChange={(event) => setDateColumn(event.target.value)}
-										/>
-									</div>
-									<div className="grid gap-2">
-										<Label htmlFor="import-date-format">
-											{m.import_date_format()}
-										</Label>
-										<Input
-											id="import-date-format"
-											value={dateFormat}
-											onChange={(event) => setDateFormat(event.target.value)}
-											placeholder="dd.MM.yyyy"
-										/>
-									</div>
-								</div>
-
-								<div className="grid gap-2">
-									<Label htmlFor="import-description-column">
-										{m.import_description_column()}
-									</Label>
-									<Input
-										id="import-description-column"
-										value={descriptionColumn}
-										onChange={(event) =>
-											setDescriptionColumn(event.target.value)
-										}
-									/>
-								</div>
-
-								<div className="grid gap-2">
-									<Label htmlFor="import-amount-mode">
-										{m.import_amount_mode()}
-									</Label>
-									<Select
-										value={amountMode}
-										onValueChange={(value) =>
-											setAmountMode(value as AmountMode)
-										}
-									>
-										<SelectTrigger id="import-amount-mode" className="w-full">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="single">
-												{m.import_amount_mode_single()}
-											</SelectItem>
-											<SelectItem value="creditDebit">
-												{m.import_amount_mode_credit_debit()}
-											</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-
-								{amountMode === "single" ? (
-									<div className="grid gap-2">
-										<Label htmlFor="import-amount-column">
-											{m.import_amount_column()}
-										</Label>
-										<Input
-											id="import-amount-column"
-											value={amountColumn}
-											onChange={(event) => setAmountColumn(event.target.value)}
-										/>
-									</div>
-								) : (
-									<div className="grid grid-cols-2 gap-4">
-										<div className="grid gap-2">
-											<Label htmlFor="import-credit-column">
-												{m.import_credit_column()}
-											</Label>
-											<Input
-												id="import-credit-column"
-												value={creditColumn}
-												onChange={(event) =>
-													setCreditColumn(event.target.value)
-												}
-											/>
-										</div>
-										<div className="grid gap-2">
-											<Label htmlFor="import-debit-column">
-												{m.import_debit_column()}
-											</Label>
-											<Input
-												id="import-debit-column"
-												value={debitColumn}
-												onChange={(event) => setDebitColumn(event.target.value)}
-											/>
-										</div>
-									</div>
-								)}
-
-								<div className="grid gap-2">
-									<Label htmlFor="import-decimal-separator">
-										{m.import_decimal_separator()}
-									</Label>
-									<Input
-										id="import-decimal-separator"
-										value={decimalSeparator}
-										onChange={(event) =>
-											setDecimalSeparator(event.target.value)
-										}
-										className="w-24"
-									/>
-								</div>
+								<Button
+									type="button"
+									variant="outline"
+									className="justify-self-start"
+									disabled={busy}
+									onClick={openSave}
+								>
+									<Save />
+									{m.import_preset_save()}
+								</Button>
 							</>
 						)}
 

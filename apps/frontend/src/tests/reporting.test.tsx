@@ -39,7 +39,7 @@ async function submit({ user, calls }: App) {
 
 describe("reporting a problem", () => {
 	it("from the settings, with the shown details and a description", async () => {
-		const app = renderApp("/settings");
+		const app = renderApp("/settings/report");
 		await app.user.click(
 			await screen.findByRole("button", { name: "Report a problem…" }),
 		);
@@ -55,7 +55,7 @@ describe("reporting a problem", () => {
 	});
 
 	it("keeps the dialog open when the browser can't be opened", async () => {
-		const app = renderApp("/settings", {
+		const app = renderApp("/settings/report", {
 			"plugin:opener|open_url": fail("other"),
 		});
 		await app.user.click(

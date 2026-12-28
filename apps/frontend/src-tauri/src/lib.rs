@@ -147,6 +147,7 @@ pub fn run() {
             commands::month_insights,
             commands::list_subscriptions,
             commands::set_recurring_ignored,
+            commands::import_columns,
             commands::import_preview,
             commands::import_persist,
             commands::get_settings,

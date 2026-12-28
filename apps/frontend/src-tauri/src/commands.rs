@@ -429,6 +429,16 @@ pub fn set_recurring_ignored(vault: State<Vault>, key: String, ignored: bool) ->
 // CSV import
 // ---------------------------------------------------------------------------
 
+/// The column names of a CSV file, without importing anything.
+#[tauri::command(async)]
+pub fn import_columns(
+    content: String,
+    delimiter: String,
+    header_row_index: usize,
+) -> AppResult<Vec<String>> {
+    csv_import::columns(&content, Some(&delimiter), header_row_index)
+}
+
 #[tauri::command(async)]
 pub fn import_preview(
     vault: State<Vault>,

@@ -76,7 +76,7 @@ export function CommandCenter() {
 				navigate({ to: "/import" });
 				break;
 			case "settings":
-				navigate({ to: "/settings" });
+				navigate({ to: "/settings/appearance" });
 				break;
 			case "backup":
 				if (isDemo) {

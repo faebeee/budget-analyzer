@@ -152,9 +152,11 @@ when you exit the demo.
   show where spending is heading: bills still due plus day-to-day spending at
   a pace blended from this month and the previous three. Insights warns when a
   category is heading over its limit.
-- **Import**: drop a CSV file anywhere on the window. Pick the preset for your
-  bank (PostFinance) or **Custom** to map the columns yourself; the choice is
-  remembered. Presets live in `src/lib/import-presets.ts`. Rows that are already in the database are marked and
+- **Import**: drop a CSV file anywhere on the window and pick its columns from a
+  list read from the header row. **Save as preset** keeps the settings under a
+  name, such as your bank's, and the last choice is remembered. **Settings →
+  Import presets** is where presets are added, changed and deleted; they are
+  kept on this device. Rows that are already in the database are marked and
   skipped (identical rows in one file are each imported once).
 - **Keyboard**: ⌘K opens the command menu (pages, actions, transactions); press
   `?` or ⌘/ for the list of shortcuts. ⌥←/→ steps months; in the sort card,

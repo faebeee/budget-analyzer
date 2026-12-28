@@ -82,7 +82,7 @@ fn validate(config: &ImportConfig) -> AppResult<()> {
 /// Removes the first `lines` lines without tokenizing them, so non-CSV
 /// preamble rows (account info, export dates, ...) can't break parsing.
 fn skip_preamble(content: &str, lines: usize) -> &str {
-    let mut rest = content;
+    let mut rest = content.strip_prefix('\u{feff}').unwrap_or(content);
     for _ in 0..lines {
         match rest.find('\n') {
             Some(i) => rest = &rest[i + 1..],
@@ -105,13 +105,8 @@ fn parse_number(raw: Option<&str>, decimal_separator: &str) -> Option<f64> {
     normalized.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
-pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
-    validate(config)?;
-    let delimiter = config
-        .delimiter
-        .as_deref()
-        .filter(|d| !d.is_empty())
-        .unwrap_or(";");
+fn reader<'a>(data: &'a str, delimiter: Option<&str>) -> AppResult<csv::Reader<&'a [u8]>> {
+    let delimiter = delimiter.filter(|d| !d.is_empty()).unwrap_or(";");
     let delimiter = match delimiter.as_bytes() {
         [byte] => *byte,
         b"\\t" => b'\t',
@@ -121,6 +116,40 @@ pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
             ))
         }
     };
+    Ok(csv::ReaderBuilder::new()
+        .delimiter(delimiter)
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_reader(data.as_bytes()))
+}
+
+fn read_headers(reader: &mut csv::Reader<&[u8]>) -> AppResult<csv::StringRecord> {
+    let headers = reader
+        .headers()
+        .map_err(|e| AppError::BadRequest(format!("Failed to parse CSV file: {e}")))?;
+    Ok(headers.clone())
+}
+
+/// The column names in the header row, to choose from. Each name once, as
+/// `parse` uses the first column with a name.
+pub fn columns(
+    content: &str,
+    delimiter: Option<&str>,
+    header_row_index: usize,
+) -> AppResult<Vec<String>> {
+    let mut reader = reader(skip_preamble(content, header_row_index), delimiter)?;
+    let mut names: Vec<String> = Vec::new();
+    for name in &read_headers(&mut reader)? {
+        if !name.is_empty() && !names.iter().any(|n| n == name) {
+            names.push(name.into());
+        }
+    }
+    Ok(names)
+}
+
+pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
+    validate(config)?;
     let header_row_index = config.header_row_index.unwrap_or(0);
     let date_format = config
         .date_format
@@ -133,20 +162,9 @@ pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
         .filter(|s| !s.is_empty())
         .unwrap_or(".");
 
-    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let data = skip_preamble(content, header_row_index);
-
-    let mut reader = csv::ReaderBuilder::new()
-        .delimiter(delimiter)
-        .flexible(true)
-        .trim(csv::Trim::All)
-        .has_headers(true)
-        .from_reader(data.as_bytes());
-
-    let headers = reader
-        .headers()
-        .map_err(|e| AppError::BadRequest(format!("Failed to parse CSV file: {e}")))?
-        .clone();
+    let mut reader = reader(data, config.delimiter.as_deref())?;
+    let headers = read_headers(&mut reader)?;
 
     let mut transactions = Vec::new();
     let mut skipped_rows = Vec::new();
@@ -407,6 +425,33 @@ mod tests {
         let csv = "x\nx\nDatum;Text;Gutschrift;Belastung\n03.02.2026;Coffee;;-4,50\n03.02.2026;Coffee;;-4,50\n";
         let result = persist(&mut conn, csv, &config(), &[1]).unwrap();
         assert_eq!((result.created, result.duplicates), (1, 0));
+    }
+
+    #[test]
+    fn lists_the_columns_of_the_header_row() {
+        let names = columns(CSV, Some(";"), 2).unwrap();
+        assert_eq!(names, ["Datum", "Text", "Gutschrift", "Belastung"]);
+        // What is listed is found when importing, quotes and spaces included.
+        let csv = "\u{feff}\"Datum\", Text ,Betrag,,Text\n01.02.2026,Lohn,5,,x\n";
+        let names = columns(csv, Some(","), 0).unwrap();
+        assert_eq!(names, ["Datum", "Text", "Betrag"]);
+        let config = ImportConfig {
+            delimiter: Some(",".into()),
+            header_row_index: Some(0),
+            date_column: names[0].clone(),
+            description_column: names[1].clone(),
+            amount_column: Some(names[2].clone()),
+            ..config()
+        };
+        let transactions = parse(csv, &config).unwrap().transactions;
+        assert_eq!(transactions[0].description, "Lohn");
+    }
+
+    #[test]
+    fn a_header_row_past_the_end_has_no_columns() {
+        assert!(columns(CSV, Some(";"), 99).unwrap().is_empty());
+        assert!(columns("", None, 0).unwrap().is_empty());
+        assert!(columns(CSV, Some(";;"), 2).is_err());
     }
 
     #[test]

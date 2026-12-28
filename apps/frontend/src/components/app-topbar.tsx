@@ -202,7 +202,7 @@ export function AppTopbar() {
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem asChild>
-							<Link to="/settings">
+							<Link to="/settings/appearance">
 								<Settings />
 								{m.nav_settings()}
 							</Link>

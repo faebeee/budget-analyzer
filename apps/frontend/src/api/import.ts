@@ -38,6 +38,13 @@ export interface PersistResult {
 }
 
 export const importApi = {
+	/** The names in the header row. */
+	columns: async (file: File, delimiter: string, headerRowIndex: number) =>
+		call<string[]>("import_columns", {
+			content: await file.text(),
+			delimiter,
+			headerRowIndex,
+		}),
 	preview: async (file: File, config: ImportConfig) =>
 		call<ImportResult>("import_preview", {
 			content: await file.text(),

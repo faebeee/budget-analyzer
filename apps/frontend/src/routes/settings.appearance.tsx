@@ -1,0 +1,277 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { Button } from "#/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "#/components/ui/card";
+import {
+	FORCED_MODE,
+	setTheme,
+	setThemeMode,
+	THEMES,
+	type ThemeId,
+	type ThemeMode,
+	useTheme,
+} from "#/lib/theme";
+import { cn } from "#/lib/utils";
+import { m } from "#/paraglide/messages";
+
+export const Route = createFileRoute("/settings/appearance")({
+	component: AppearanceCard,
+});
+
+const MODE_OPTIONS: {
+	mode: ThemeMode;
+	icon: typeof Sun;
+	label: () => string;
+}[] = [
+	{ mode: "system", icon: Monitor, label: () => m.app_settings_mode_system() },
+	{ mode: "light", icon: Sun, label: () => m.app_settings_mode_light() },
+	{ mode: "dark", icon: Moon, label: () => m.app_settings_mode_dark() },
+];
+
+interface ThemePreview {
+	label: () => string;
+	description: () => string;
+	/** Backdrop of the miniature. */
+	backdrop: React.CSSProperties;
+	/** The miniature "card". */
+	panel: React.CSSProperties;
+	/** The miniature "button". */
+	button: React.CSSProperties;
+	/** Font for the theme's name. */
+	font?: string;
+}
+
+const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
+
+/** Hand-drawn miniatures of each theme (light variants; terminal is dark-only). */
+const THEME_PREVIEWS: Record<ThemeId, ThemePreview> = {
+	default: {
+		label: () => m.app_settings_theme_default(),
+		description: () => m.app_settings_theme_default_description(),
+		backdrop: { background: "oklch(0.955 0.007 150)" },
+		panel: {
+			background: "white",
+			border: "1px solid oklch(0.915 0.008 150)",
+			borderRadius: 10,
+		},
+		button: { background: "oklch(0.5 0.1 170)", borderRadius: 999 },
+		font: '"Bricolage Grotesque Variable", sans-serif',
+	},
+	midnight: {
+		label: () => m.app_settings_theme_midnight(),
+		description: () => m.app_settings_theme_midnight_description(),
+		backdrop: { background: "oklch(0.155 0.01 265)" },
+		panel: {
+			background: "oklch(0.195 0.01 265)",
+			border: "1px solid oklch(0.26 0.01 265)",
+			borderRadius: 14,
+		},
+		button: { background: "oklch(0.92 0.17 122)", borderRadius: 999 },
+		font: '"Geist Variable", sans-serif',
+	},
+	macos: {
+		label: () => m.app_settings_theme_macos(),
+		description: () => m.app_settings_theme_macos_description(),
+		backdrop: {
+			background:
+				"linear-gradient(90deg, oklch(0.9 0.003 286) 0 22%, oklch(0.968 0.002 286) 22%)",
+		},
+		panel: {
+			background: "white",
+			borderRadius: 8,
+			boxShadow:
+				"0 0 0 0.5px oklch(0 0 0 / 0.12), 0 1px 2px oklch(0 0 0 / 0.06)",
+		},
+		button: {
+			background: "oklch(0.603 0.218 257.4)",
+			borderRadius: 4,
+			boxShadow: "0 0.5px 1px oklch(0 0 0 / 0.25)",
+		},
+		font: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
+	},
+	"dot-matrix": {
+		label: () => m.app_settings_theme_dot_matrix(),
+		description: () => m.app_settings_theme_dot_matrix_description(),
+		backdrop: {
+			backgroundColor: "oklch(0.955 0.003 100)",
+			backgroundImage:
+				"radial-gradient(oklch(0 0 0 / 0.2) 1px, transparent 1.3px)",
+			backgroundSize: "7px 7px",
+		},
+		panel: {
+			background: "oklch(0.985 0.002 100)",
+			border: "1px dashed oklch(0.6 0 0)",
+		},
+		button: { background: "oklch(0.58 0.22 27)" },
+		font: '"Doto Variable", monospace',
+	},
+	neumorphism: {
+		label: () => m.app_settings_theme_neumorphism(),
+		description: () => m.app_settings_theme_neumorphism_description(),
+		backdrop: { background: "oklch(0.93 0.012 255)" },
+		panel: {
+			background: "oklch(0.93 0.012 255)",
+			borderRadius: 10,
+			boxShadow:
+				"4px 4px 8px oklch(0.62 0.035 260 / 0.45), -4px -4px 8px white",
+		},
+		button: {
+			background: "oklch(0.58 0.17 268)",
+			borderRadius: 8,
+			boxShadow: "2px 2px 4px oklch(0.62 0.035 260 / 0.5)",
+		},
+	},
+	brutalist: {
+		label: () => m.app_settings_theme_brutalist(),
+		description: () => m.app_settings_theme_brutalist_description(),
+		backdrop: { background: "oklch(0.985 0.018 95)" },
+		panel: {
+			background: "white",
+			border: "2px solid black",
+			boxShadow: "4px 4px 0 black",
+		},
+		button: {
+			background: "oklch(0.89 0.18 98)",
+			border: "2px solid black",
+			boxShadow: "2px 2px 0 black",
+		},
+	},
+	glass: {
+		label: () => m.app_settings_theme_glass(),
+		description: () => m.app_settings_theme_glass_description(),
+		backdrop: {
+			background:
+				"radial-gradient(circle at 15% 20%, oklch(0.78 0.15 300 / 0.8), transparent 60%), radial-gradient(circle at 90% 30%, oklch(0.82 0.12 210 / 0.8), transparent 60%), radial-gradient(circle at 50% 100%, oklch(0.84 0.12 350 / 0.8), transparent 60%), oklch(0.97 0.012 280)",
+		},
+		panel: {
+			background: "oklch(1 0 0 / 0.5)",
+			border: "1px solid oklch(1 0 0 / 0.8)",
+			borderRadius: 10,
+			backdropFilter: "blur(6px)",
+		},
+		button: { background: "oklch(0.55 0.2 285)", borderRadius: 8 },
+	},
+	terminal: {
+		label: () => m.app_settings_theme_terminal(),
+		description: () => m.app_settings_theme_terminal_description(),
+		backdrop: {
+			background:
+				"repeating-linear-gradient(to bottom, oklch(0 0 0 / 0.25) 0 1px, transparent 1px 3px), oklch(0.13 0.012 150)",
+		},
+		panel: {
+			background: "oklch(0.155 0.016 150)",
+			border: "1px solid oklch(0.45 0.1 145 / 0.7)",
+		},
+		button: { background: "oklch(0.86 0.2 145)" },
+		font: MONO,
+	},
+};
+
+function AppearanceCard() {
+	const { mode, theme } = useTheme();
+	const forcedMode = FORCED_MODE[theme];
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{m.app_settings_appearance_title()}</CardTitle>
+				<CardDescription>
+					{m.app_settings_appearance_subtitle()}
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-6">
+				<fieldset className="grid gap-2">
+					<legend className="mb-3 text-sm font-medium leading-none">
+						{m.app_settings_theme()}
+					</legend>
+					<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+						{THEMES.map((option) => {
+							const preview = THEME_PREVIEWS[option];
+							const selected = theme === option;
+							return (
+								<button
+									key={option}
+									type="button"
+									aria-pressed={selected}
+									onClick={() => setTheme(option)}
+									className={cn(
+										"group overflow-hidden rounded-lg border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+										selected
+											? "border-primary ring-2 ring-primary"
+											: "hover:border-foreground/40",
+									)}
+								>
+									<div
+										aria-hidden
+										className="relative flex h-20 items-center justify-center"
+										style={preview.backdrop}
+									>
+										<div
+											className="flex h-12 w-24 flex-col justify-between p-2"
+											style={preview.panel}
+										>
+											<div className="h-1.5 w-12 rounded-full bg-current opacity-30" />
+											<div
+												className="h-3 w-10 self-end"
+												style={preview.button}
+											/>
+										</div>
+										{selected && (
+											<span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+												<Check className="size-3" />
+											</span>
+										)}
+									</div>
+									<div className="space-y-0.5 border-t bg-card p-2.5">
+										<p
+											className="text-sm font-semibold"
+											style={
+												preview.font ? { fontFamily: preview.font } : undefined
+											}
+										>
+											{preview.label()}
+										</p>
+										<p className="text-xs text-muted-foreground">
+											{preview.description()}
+										</p>
+									</div>
+								</button>
+							);
+						})}
+					</div>
+				</fieldset>
+				<fieldset className="grid gap-2" disabled={Boolean(forcedMode)}>
+					<legend className="mb-2 text-sm font-medium leading-none">
+						{m.app_settings_mode()}
+					</legend>
+					<div className="inline-flex w-fit gap-1 rounded-lg border bg-muted/40 p-1">
+						{MODE_OPTIONS.map((option) => (
+							<Button
+								key={option.mode}
+								type="button"
+								aria-pressed={mode === option.mode}
+								size="sm"
+								variant={mode === option.mode ? "default" : "ghost"}
+								onClick={() => setThemeMode(option.mode)}
+							>
+								<option.icon />
+								{option.label()}
+							</Button>
+						))}
+					</div>
+					{forcedMode && (
+						<p className="text-xs text-muted-foreground">
+							{m.app_settings_mode_forced()}
+						</p>
+					)}
+				</fieldset>
+			</CardContent>
+		</Card>
+	);
+}

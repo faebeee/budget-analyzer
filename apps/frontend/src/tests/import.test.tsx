@@ -1,5 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import { type Args, renderApp } from "#/tests/app";
 
 const row = (description: string, duplicate = false) => ({
@@ -9,8 +9,42 @@ const row = (description: string, duplicate = false) => ({
 	duplicate,
 });
 
+const COLUMNS = [
+	"Date",
+	"Datum",
+	"Valuta",
+	"Notification text",
+	"Credit in CHF",
+	"Debit in CHF",
+];
+
+const BANK = {
+	delimiter: ";",
+	headerRowIndex: "6",
+	dateColumn: "Date",
+	dateFormat: "dd.MM.yyyy",
+	descriptionColumn: "Notification text",
+	amountMode: "creditDebit",
+	amountColumn: "",
+	creditColumn: "Credit in CHF",
+	debitColumn: "Debit in CHF",
+	decimalSeparator: ".",
+};
+
+/** With a saved preset "Bank" that was used last. */
+function withBankPreset() {
+	localStorage.setItem(
+		"import-saved-presets",
+		JSON.stringify([{ name: "Bank", mapping: BANK }]),
+	);
+	localStorage.setItem("import-preset", "saved:bank");
+}
+
 async function renderImport() {
 	const app = renderApp("/import", {
+		// As if the header row was the one with index 6.
+		import_columns: ({ headerRowIndex }: Args) =>
+			headerRowIndex === 6 ? COLUMNS : [],
 		import_preview: {
 			transactions: [
 				row("Known", true),
@@ -36,12 +70,20 @@ async function renderImport() {
 		await app.user.click(screen.getByLabelText("Preset"));
 		await app.user.click(await screen.findByRole("option", { name }));
 	};
-	return { ...app, preview, pickPreset };
+	const pickColumn = async (label: string, name: string) => {
+		// Once the columns are read, the fields are lists.
+		const field = await screen.findByRole("combobox", { name: label });
+		await app.user.click(field);
+		await app.user.click(await screen.findByRole("option", { name }));
+	};
+	return { ...app, preview, pickPreset, pickColumn };
 }
 
 describe("import", () => {
+	beforeEach(withBankPreset);
+
 	it("hides the columns for a preset and shows them for Custom", async () => {
-		const { user, calls, preview, pickPreset } = await renderImport();
+		const { calls, preview, pickPreset } = await renderImport();
 		expect(screen.queryByLabelText("Date column")).toBeNull();
 		await preview();
 		expect(calls("import_preview")[0].config).toEqual({
@@ -58,13 +100,7 @@ describe("import", () => {
 		await pickPreset("Custom");
 		// That preview was made with the other mapping.
 		expect(screen.queryByRole("table")).toBeNull();
-		const column = screen.getByLabelText("Date column");
-		await user.clear(column);
-		await user.type(column, "Datum");
-		await preview();
-		expect(calls("import_preview")[1].config).toMatchObject({
-			dateColumn: "Datum",
-		});
+		screen.getByLabelText("Date column");
 	});
 
 	it("leaves out removed rows, by their position in the file", async () => {
@@ -94,5 +130,145 @@ describe("import", () => {
 			screen.getByRole("button", { name: "Restore removed (1)" }),
 		);
 		screen.getByText("Tea");
+	});
+
+	it("edits a preset with the columns of the file", async () => {
+		const { user, calls, preview, pickColumn } = await renderImport();
+		await user.click(screen.getByRole("button", { name: "Edit preset" }));
+		await pickColumn("Date column", "Valuta");
+		await preview();
+		await user.click(screen.getByRole("button", { name: "Save as preset…" }));
+		await user.click(await screen.findByRole("button", { name: "Replace" }));
+		await waitFor(() =>
+			expect(screen.getByLabelText("Preset").textContent).toBe("Bank"),
+		);
+		// The fields are gone, but not the preview made with them.
+		expect(screen.queryByLabelText("Date column")).toBeNull();
+		screen.getByRole("table");
+		await preview();
+		expect(calls("import_preview")[1].config).toMatchObject({
+			dateColumn: "Valuta",
+		});
+	});
+
+	it("wants columns that are in the file", async () => {
+		// The mapping of another bank, from before.
+		localStorage.setItem("import-preset", "custom");
+		localStorage.setItem(
+			"import-mapping",
+			JSON.stringify({ ...BANK, dateColumn: "Buchung" }),
+		);
+		const { user, calls, preview, pickColumn } = await renderImport();
+		await screen.findByText("“Buchung” isn't in the header row.");
+		const previewButton = screen.getByRole("button", {
+			name: "Preview import",
+		});
+		await user.click(previewButton);
+		await screen.findByText(/^Set a column for each field/);
+		expect(calls("import_preview")).toEqual([]);
+
+		await pickColumn("Date column", "Date");
+		expect(screen.queryByText(/isn't in the header row/)).toBeNull();
+		await preview();
+		expect(calls("import_preview")).toHaveLength(1);
+	});
+
+	it("reads the columns again for another header row", async () => {
+		const { user, calls } = await renderImport();
+		await user.click(screen.getByRole("button", { name: "Edit preset" }));
+		await screen.findByText("6 columns found in the header row.");
+		const headerRow = screen.getByLabelText(/Header row/);
+		await user.clear(headerRow);
+		await user.type(headerRow, "2");
+		await screen.findByText(/^Not enough columns found/);
+		expect(calls("import_columns").at(-1)).toEqual({
+			content: "csv",
+			delimiter: ";",
+			headerRowIndex: 2,
+		});
+		// Then the names can still be typed.
+		expect(screen.getByLabelText("Date column").tagName).toBe("INPUT");
+	});
+
+	it("starts without presets, and saves the first one", async () => {
+		localStorage.clear();
+		const { user, calls, pickColumn } = await renderImport();
+		expect(screen.queryByLabelText("Preset")).toBeNull();
+		const saveButton = screen.getByRole("button", { name: "Save as preset…" });
+		await user.click(saveButton);
+		await screen.findByText(/^Set a column for each field/);
+
+		const headerRow = screen.getByLabelText(/Header row/);
+		await user.clear(headerRow);
+		await user.type(headerRow, "6");
+		await pickColumn("Date column", "Date");
+		await pickColumn("Description column", "Notification text");
+		await pickColumn("Amount column", "Credit in CHF");
+		await user.click(saveButton);
+		// The app's own entry has this name.
+		const name = await screen.findByLabelText("Name");
+		await user.type(name, "custom");
+		expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
+			"disabled",
+			true,
+		);
+		await user.clear(name);
+		await user.type(name, "UBS{Enter}");
+		const select = await screen.findByLabelText("Preset");
+		await waitFor(() => expect(select.textContent).toBe("UBS"));
+		expect(calls("import_preview")).toEqual([]);
+	});
+});
+
+describe("import presets in the settings", () => {
+	const names = () =>
+		screen
+			.getAllByRole("button", { name: /^Edit “/ })
+			.map((button) => button.getAttribute("aria-label"));
+
+	it("can be added", async () => {
+		const { user } = renderApp("/settings/import-presets");
+		await screen.findByText(/^No presets yet/);
+		await user.click(screen.getByRole("button", { name: "Add preset…" }));
+		const dialog = within(await screen.findByRole("dialog"));
+		await user.type(dialog.getByLabelText("Name"), "UBS");
+		await user.click(dialog.getByRole("button", { name: "Save" }));
+		expect(dialog.getByRole("alert").textContent).toMatch(/^Set a column/);
+
+		await user.type(dialog.getByLabelText("Date column"), "Datum");
+		await user.type(dialog.getByLabelText("Description column"), "Text");
+		await user.type(dialog.getByLabelText("Amount column"), "Betrag");
+		await user.click(dialog.getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(names()).toEqual(["Edit “UBS”"]);
+		screen.getByText("Datum · Text · Betrag");
+	});
+
+	it("can be renamed and changed, and stay the last used one", async () => {
+		withBankPreset();
+		const { user } = renderApp("/settings/import-presets");
+		await user.click(
+			await screen.findByRole("button", { name: "Edit “Bank”" }),
+		);
+		const dialog = within(await screen.findByRole("dialog"));
+		const name = dialog.getByLabelText("Name");
+		await user.clear(name);
+		await user.type(name, "PostFinance");
+		await user.type(dialog.getByLabelText("Date column"), " 2");
+		await user.click(dialog.getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(names()).toEqual(["Edit “PostFinance”"]));
+		screen.getByText(/^Date 2 · /);
+		expect(localStorage.getItem("import-preset")).toBe("saved:postfinance");
+	});
+
+	it("can be deleted and restored", async () => {
+		withBankPreset();
+		const { user } = renderApp("/settings/import-presets");
+		await user.click(
+			await screen.findByRole("button", { name: "Delete “Bank”" }),
+		);
+		await screen.findByText(/^No presets yet/);
+		await user.click(await screen.findByRole("button", { name: "Undo" }));
+		expect(names()).toEqual(["Edit “Bank”"]);
 	});
 });

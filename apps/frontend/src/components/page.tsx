@@ -9,18 +9,21 @@ const PAGE_WIDTH = "max-w-[120rem]";
 
 /**
  * Frame for every page. `data-page` lets a route change animate the page
- * content on its own while the sidebar stays put (see motion.css).
+ * content on its own while the top bar stays put (see motion.css). A page
+ * with pages inside is `still`, and marks the part that changes itself.
  */
 export function Page({
 	className,
+	still = false,
 	children,
 }: {
 	className?: string;
+	still?: boolean;
 	children: ReactNode;
 }) {
 	return (
 		<div
-			data-page
+			data-page={still ? undefined : true}
 			className={cn(
 				"mx-auto w-full px-6 pt-4 pb-16 md:px-10",
 				PAGE_WIDTH,

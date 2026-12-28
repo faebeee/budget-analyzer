@@ -1,52 +1,124 @@
 import { describe, expect, it } from "vitest";
 import {
-	CUSTOM_PRESET,
+	buildConfig,
+	EMPTY_MAPPING,
+	hasAllColumns,
 	loadImportChoice,
-	presetMapping,
+	loadSavedPresets,
+	renameImportChoice,
 	saveImportChoice,
+	storeSavedPresets,
+	withPreset,
 } from "#/lib/import-presets";
 
-const postfinance = presetMapping("postfinance");
-if (!postfinance) throw new Error("The PostFinance preset is missing");
+const mapping = {
+	...EMPTY_MAPPING,
+	dateColumn: "Datum",
+	descriptionColumn: "Text",
+	amountColumn: "Betrag",
+};
 
-describe("import presets", () => {
-	it("starts with PostFinance", () => {
+describe("the last choice", () => {
+	it("is an empty mapping at first, without any presets", () => {
+		expect(loadSavedPresets()).toEqual([]);
 		expect(loadImportChoice()).toEqual({
-			preset: "postfinance",
-			mapping: postfinance,
+			preset: "custom",
+			mapping: EMPTY_MAPPING,
 		});
 	});
 
 	it("remembers a custom mapping, also while a preset is used", () => {
-		const custom = { ...postfinance, dateColumn: "Datum" };
-		saveImportChoice(CUSTOM_PRESET, custom);
-		expect(loadImportChoice()).toEqual({ preset: "custom", mapping: custom });
+		saveImportChoice("custom", mapping);
+		expect(loadImportChoice()).toEqual({ preset: "custom", mapping });
 
-		saveImportChoice("postfinance", { ...custom, dateColumn: "Unsaved" });
-		expect(loadImportChoice()).toEqual({
-			preset: "postfinance",
-			mapping: custom,
-		});
+		const [preset] = withPreset([], "UBS", EMPTY_MAPPING);
+		storeSavedPresets([preset]);
+		saveImportChoice(preset.id, EMPTY_MAPPING);
+		expect(loadImportChoice()).toEqual({ preset: preset.id, mapping });
 	});
 
-	it("keeps using a mapping saved before there were presets", () => {
-		const save = (value: unknown) =>
-			localStorage.setItem("import-mapping", JSON.stringify(value));
-		save({ dateColumn: "Buchung" });
+	it("follows a preset that is renamed, and ends when it is deleted", () => {
+		const [ubs] = withPreset([], "UBS", mapping);
+		const [bank] = withPreset([], "My bank", mapping);
+		saveImportChoice(ubs.id, mapping);
+		renameImportChoice(ubs.id, bank.id);
+		storeSavedPresets([bank]);
+		expect(loadImportChoice().preset).toBe(bank.id);
+		storeSavedPresets([]);
+		expect(loadImportChoice().preset).toBe("custom");
+	});
+
+	it("keeps the settings of the preset that came with 0.7.0", () => {
+		localStorage.setItem("import-preset", "postfinance");
+		const choice = loadImportChoice();
+		expect(choice.preset).toBe("custom");
+		expect(choice.mapping).toMatchObject({
+			headerRowIndex: "6",
+			descriptionColumn: "Notification text",
+		});
+		expect(hasAllColumns(choice.mapping)).toBe(true);
+		expect(loadSavedPresets()).toEqual([]);
+	});
+
+	it("survives unreadable values", () => {
+		localStorage.setItem("import-mapping", "{broken");
+		localStorage.setItem("import-preset", "saved:gone");
 		expect(loadImportChoice()).toEqual({
 			preset: "custom",
-			mapping: { ...postfinance, dateColumn: "Buchung" },
+			mapping: EMPTY_MAPPING,
 		});
-		save(postfinance);
-		expect(loadImportChoice().preset).toBe("postfinance");
+	});
+});
+
+describe("saved presets", () => {
+	it("are kept in order of name", () => {
+		const presets = withPreset(withPreset([], "UBS", mapping), " Raiffeisen ", {
+			...mapping,
+			delimiter: ",",
+		});
+		storeSavedPresets(presets);
+		expect(loadSavedPresets()).toEqual(presets);
+		expect(presets.map((preset) => preset.name)).toEqual(["Raiffeisen", "UBS"]);
 	});
 
-	it("falls back to PostFinance for unreadable or unknown values", () => {
-		localStorage.setItem("import-mapping", "{broken");
-		localStorage.setItem("import-preset", "a-removed-bank");
-		expect(loadImportChoice()).toEqual({
-			preset: "postfinance",
-			mapping: postfinance,
-		});
+	it("replace one whose name differs only in case", () => {
+		const presets = withPreset(
+			withPreset([], "ubs", EMPTY_MAPPING),
+			"UBS",
+			mapping,
+		);
+		expect(presets).toHaveLength(1);
+		expect(presets[0]).toMatchObject({ name: "UBS", mapping });
+	});
+
+	it("survive unreadable entries", () => {
+		localStorage.setItem("import-saved-presets", "{broken");
+		expect(loadSavedPresets()).toEqual([]);
+		localStorage.setItem(
+			"import-saved-presets",
+			JSON.stringify([null, 1, { name: " " }, { name: "UBS", mapping: 3 }]),
+		);
+		expect(loadSavedPresets()).toMatchObject([
+			{ name: "UBS", mapping: EMPTY_MAPPING },
+		]);
+	});
+});
+
+describe("a mapping", () => {
+	it("needs the columns of its way to state amounts", () => {
+		expect(hasAllColumns(EMPTY_MAPPING)).toBe(false);
+		expect(hasAllColumns(mapping)).toBe(true);
+		const split = { ...mapping, amountMode: "creditDebit" as const };
+		expect(hasAllColumns(split)).toBe(false);
+		expect(
+			hasAllColumns({ ...split, creditColumn: "In", debitColumn: "Out" }),
+		).toBe(true);
+	});
+
+	it("needs a valid header row", () => {
+		expect(buildConfig(mapping)?.headerRowIndex).toBe(0);
+		for (const headerRowIndex of ["-1", "1.5", "x"]) {
+			expect(buildConfig({ ...mapping, headerRowIndex })).toBeNull();
+		}
 	});
 });
