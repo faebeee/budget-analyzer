@@ -10,8 +10,20 @@
     "lint": {
       "dependsOn": ["^lint"]
     },
+    "generate-messages": {
+      "inputs": ["messages/**", "project.inlang/**", "package.json"],
+      "outputs": ["src/paraglide/**"]
+    },
     "check-types": {
-      "dependsOn": ["^check-types"]
+      "dependsOn": ["^check-types", "generate-messages"]
+    },
+    "test": {
+      "dependsOn": ["^test", "generate-messages"]
+    },
+    "test:watch": {
+      "dependsOn": ["generate-messages"],
+      "cache": false,
+      "persistent": true
     },
     "dev": {
       "cache": false,

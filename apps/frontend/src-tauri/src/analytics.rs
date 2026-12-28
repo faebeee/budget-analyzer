@@ -295,4 +295,98 @@ mod tests {
         // Categories are ordered by name.
         assert_eq!(y.categories[0].name, "Food");
     }
+
+    fn category(conn: &Connection, name: &str) -> i64 {
+        let input = CreateCategoryInput {
+            name: name.into(),
+            monthly_limit: 100.0,
+            category_type: CategoryType::Expense,
+            description: String::new(),
+        };
+        categories::create(conn, input).unwrap().id
+    }
+
+    fn add(conn: &Connection, date: &str, amount: f64, category_id: Option<i64>, yearly: bool) {
+        let input = CreateTransactionInput {
+            date: date.into(),
+            amount,
+            description: "x".into(),
+            category_id,
+            is_yearly: Some(yearly),
+        };
+        transactions::create(conn, input).unwrap();
+    }
+
+    fn month(conn: &Connection, month: &str) -> MonthlyAnalytics {
+        monthly(conn, Some(month.into())).unwrap()
+    }
+
+    #[test]
+    fn an_empty_month_lists_every_category_at_zero() {
+        let conn = open_in_memory().unwrap();
+        category(&conn, "Food");
+        let m = month(&conn, "2026-03");
+        assert_eq!(m.categories.len(), 1);
+        assert_eq!(m.categories[0].spent, 0.0);
+        assert_eq!((m.totals.income, m.totals.expense), (0.0, 0.0));
+        let y = yearly(&conn, Some("2026".into())).unwrap();
+        assert_eq!(y.categories[0].spent_by_month, [0.0; 12]);
+    }
+
+    #[test]
+    fn months_include_their_first_and_last_day_only() {
+        let conn = open_in_memory().unwrap();
+        let food = Some(category(&conn, "Food"));
+        add(&conn, "2026-11-30", -1.0, food, false);
+        add(&conn, "2026-12-01", -10.0, food, false);
+        add(&conn, "2026-12-31T23:59:59", -20.0, food, false);
+        add(&conn, "2027-01-01", -100.0, food, false);
+        assert_eq!(month(&conn, "2026-12").totals.expense, 30.0);
+        let y = yearly(&conn, Some("2026".into())).unwrap();
+        assert_eq!((y.months[10].expense, y.months[11].expense), (1.0, 30.0));
+        assert_eq!(y.totals.expense, 31.0);
+    }
+
+    #[test]
+    fn a_refund_lowers_what_was_spent_in_its_category() {
+        let conn = open_in_memory().unwrap();
+        let food = Some(category(&conn, "Food"));
+        add(&conn, "2026-03-01", -80.0, food, false);
+        add(&conn, "2026-03-02", 30.0, food, false);
+        let m = month(&conn, "2026-03");
+        assert_eq!(m.categories[0].spent, 50.0);
+        assert_eq!(m.totals.net, -50.0);
+    }
+
+    #[test]
+    fn uncategorized_amounts_only_count_toward_the_net() {
+        let conn = open_in_memory().unwrap();
+        add(&conn, "2026-03-01", -40.0, None, false);
+        let m = month(&conn, "2026-03");
+        assert_eq!((m.totals.expense, m.totals.net), (0.0, -40.0));
+        let y = yearly(&conn, Some("2026".into())).unwrap();
+        assert_eq!((y.months[2].expense, y.months[2].net), (0.0, -40.0));
+    }
+
+    #[test]
+    fn yearly_payments_spread_over_their_calendar_year_only() {
+        let conn = open_in_memory().unwrap();
+        let food = Some(category(&conn, "Insurance"));
+        add(&conn, "2026-06-15", -1200.0, food, true);
+        // Also in the months before it was paid, but not in the next year.
+        for name in ["2026-01", "2026-06", "2026-12"] {
+            assert_eq!(month(&conn, name).totals.expense, 100.0, "{name}");
+        }
+        assert_eq!(month(&conn, "2027-01").totals.expense, 0.0);
+        assert!(month(&conn, "2027-01").yearly_contributions.is_empty());
+    }
+
+    #[test]
+    fn invalid_periods_are_rejected() {
+        let conn = open_in_memory().unwrap();
+        for value in ["2026-13", "2026", "x"] {
+            assert!(monthly(&conn, Some(value.into())).is_err(), "{value}");
+        }
+        assert!(yearly(&conn, Some("x".into())).is_err());
+    }
 }

@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type PostgresConfig, vaultApi } from "#/api/vault";
+import {
+	type MigrationChoice,
+	type PostgresConfig,
+	vaultApi,
+} from "#/api/vault";
 import { getLocale } from "#/paraglide/runtime";
 
 export const databaseStatusQueryKey = ["vault", "status"] as const;
@@ -47,12 +51,22 @@ export function useOpenDatabase() {
 			path,
 			password,
 			remember,
+			migrate,
 		}: {
 			path: string;
 			password: string | null;
 			remember: boolean;
-		}) => vaultApi.open(path, password, remember),
+			migrate?: MigrationChoice;
+		}) => vaultApi.open(path, password, remember, migrate),
 		onSettled: reset,
+	});
+}
+
+/** Where backups of a file go, before it is unlocked. */
+export function useBackupFolder(path: string) {
+	return useQuery({
+		queryKey: ["vault", "backup-folder", path] as const,
+		queryFn: () => vaultApi.backupFolder(path),
 	});
 }
 

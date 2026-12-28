@@ -29,8 +29,11 @@ keyring = "4.2"
 postgres = "0.19"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-opener = "2"
 
 [dev-dependencies]
+# The mock runtime, to call the commands without a window.
+tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
 
 [profile.release]

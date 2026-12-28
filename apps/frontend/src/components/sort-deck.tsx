@@ -1,6 +1,5 @@
 import { Check, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { toast } from "sonner";
 import { CategoryType } from "#/api/categories";
 import type { Transaction } from "#/api/transactions";
 import { Button } from "#/components/ui/button";
@@ -18,8 +17,8 @@ import {
 	useSuggestedCategory,
 	useUpdateTransaction,
 } from "#/hooks/use-transactions";
-import { ApiError } from "#/lib/api-client";
 import { isOverlayOpen, isTyping } from "#/lib/commands";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrency } from "#/lib/format";
 import { formatShortDate } from "#/lib/insights";
 import { cn } from "#/lib/utils";
@@ -125,7 +124,7 @@ function SortCard({
 				input: { categoryId: selected },
 			});
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 

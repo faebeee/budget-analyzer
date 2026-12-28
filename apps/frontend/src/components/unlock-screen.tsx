@@ -17,6 +17,10 @@ import {
 } from "react";
 import type { RecentFile } from "#/api/vault";
 import { BrandMark } from "#/components/brand-mark";
+import {
+	MigrationDialog,
+	type PendingMigration,
+} from "#/components/migration-dialog";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -29,6 +33,7 @@ import {
 	useRecentFiles,
 } from "#/hooks/use-vault";
 import { ApiError } from "#/lib/api-client";
+import { vaultErrorMessage } from "#/lib/vault-errors";
 import { m } from "#/paraglide/messages";
 
 const FILE_FILTERS = [
@@ -46,14 +51,8 @@ function fileName(path: string): string {
 	return path.split(/[\\/]/).pop() ?? path;
 }
 
-function errorMessage(error: unknown): string {
-	if (error instanceof ApiError && error.kind === "wrongPassword") {
-		return m.vault_wrong_password();
-	}
-	if (error instanceof ApiError && error.kind === "permissionDenied") {
-		return m.vault_permission_denied();
-	}
-	return error instanceof Error ? error.message : String(error);
+function needsMigration(error: unknown): boolean {
+	return error instanceof ApiError && error.kind === "migrationRequired";
 }
 
 /** Shown instead of the app until an encrypted database file is unlocked. */
@@ -63,6 +62,7 @@ export function UnlockScreen() {
 	const openDemo = useOpenDemo();
 	const [mode, setMode] = useState<Mode>({ kind: "choose" });
 	const [error, setError] = useState<string | null>(null);
+	const [migration, setMigration] = useState<PendingMigration | null>(null);
 	const autoUnlockTried = useRef(false);
 
 	const unlockWithKeychain = async (file: RecentFile) => {
@@ -74,11 +74,20 @@ export function UnlockScreen() {
 				remember: true,
 			});
 		} catch (err) {
+			if (needsMigration(err)) {
+				setMigration({
+					path: file.path,
+					name: file.name,
+					password: null,
+					remember: true,
+				});
+				return;
+			}
 			setMode({ kind: "unlock", path: file.path, name: file.name });
 			setError(
 				err instanceof ApiError && err.kind === "wrongPassword"
 					? m.vault_saved_password_outdated()
-					: errorMessage(err),
+					: vaultErrorMessage(err),
 			);
 		}
 	};
@@ -128,7 +137,7 @@ export function UnlockScreen() {
 		try {
 			await openDemo.mutateAsync();
 		} catch (err) {
-			setError(errorMessage(err));
+			setError(vaultErrorMessage(err));
 		}
 	};
 
@@ -140,6 +149,12 @@ export function UnlockScreen() {
 	return (
 		<div className="grid min-h-svh bg-sidebar lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
 			<BrandPanel />
+			{migration && (
+				<MigrationDialog
+					migration={migration}
+					onCancel={() => setMigration(null)}
+				/>
+			)}
 			<main className="flex items-center justify-center bg-background p-6 sm:p-10 lg:my-3 lg:mr-3 lg:rounded-[1.75rem] lg:shadow-sm">
 				<div className="w-full max-w-sm">
 					<div className="mb-8 flex items-center gap-3 lg:hidden">
@@ -176,6 +191,7 @@ export function UnlockScreen() {
 							name={mode.name}
 							initialError={error}
 							onBack={back}
+							onMigrationRequired={setMigration}
 						/>
 					)}
 					{mode.kind === "create" && (
@@ -384,11 +400,13 @@ function UnlockForm({
 	name,
 	initialError,
 	onBack,
+	onMigrationRequired,
 }: {
 	path: string;
 	name: string;
 	initialError: string | null;
 	onBack: () => void;
+	onMigrationRequired: (migration: PendingMigration) => void;
 }) {
 	const openDatabase = useOpenDatabase();
 	const passwordId = useId();
@@ -403,7 +421,11 @@ function UnlockForm({
 		try {
 			await openDatabase.mutateAsync({ path, password, remember });
 		} catch (err) {
-			setError(errorMessage(err));
+			if (needsMigration(err)) {
+				onMigrationRequired({ path, name, password, remember });
+				return;
+			}
+			setError(vaultErrorMessage(err));
 			// Restart the refusal nudge, even on repeated failures.
 			const field = fieldRef.current;
 			if (field) {
@@ -478,7 +500,7 @@ function CreateForm({
 		try {
 			await createDatabase.mutateAsync({ path, password, remember });
 		} catch (err) {
-			setError(errorMessage(err));
+			setError(vaultErrorMessage(err));
 		}
 	};
 

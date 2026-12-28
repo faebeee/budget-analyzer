@@ -125,4 +125,29 @@ mod tests {
         )
         .is_err());
     }
+
+    #[test]
+    fn the_currency_length_counts_characters_not_bytes() {
+        let conn = open_in_memory().unwrap();
+        let input = UpdateSettingsInput {
+            currency: Some("€".repeat(MAX_CURRENCY_CHARS)),
+        };
+        assert!(update(&conn, input).is_ok());
+    }
+
+    #[test]
+    fn ignored_payments_can_be_set_and_undone() {
+        let conn = open_in_memory().unwrap();
+        let ignored = || Vec::from_iter(ignored_recurring(&conn).unwrap());
+        assert!(ignored().is_empty());
+        set_recurring_ignored(&conn, "netflix", true).unwrap();
+        set_recurring_ignored(&conn, "netflix", true).unwrap();
+        set_recurring_ignored(&conn, "gym", true).unwrap();
+        assert_eq!(ignored(), ["gym", "netflix"]);
+        set_recurring_ignored(&conn, "netflix", false).unwrap();
+        assert_eq!(ignored(), ["gym"]);
+
+        write(&conn, IGNORED_RECURRING, "not json").unwrap();
+        assert!(ignored().is_empty());
+    }
 }

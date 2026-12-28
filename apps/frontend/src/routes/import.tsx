@@ -37,8 +37,17 @@ import {
 	SelectValue,
 } from "#/components/ui/select";
 import { useImportPersist, useImportPreview } from "#/hooks/use-import";
-import { ApiError } from "#/lib/api-client";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrency } from "#/lib/format";
+import {
+	type AmountMode,
+	CUSTOM_PRESET,
+	IMPORT_PRESETS,
+	loadImportChoice,
+	type Mapping,
+	presetMapping,
+	saveImportChoice,
+} from "#/lib/import-presets";
 import {
 	isCsvFile,
 	subscribePendingImport,
@@ -52,91 +61,23 @@ export const Route = createFileRoute("/import")({
 	component: ImportPage,
 });
 
-type AmountMode = "single" | "creditDebit";
-
-/** The column mapping, remembered on this device after each preview. */
-interface Mapping {
-	delimiter: string;
-	headerRowIndex: string;
-	dateColumn: string;
-	dateFormat: string;
-	descriptionColumn: string;
-	amountMode: AmountMode;
-	amountColumn: string;
-	creditColumn: string;
-	debitColumn: string;
-	decimalSeparator: string;
-}
-
-const MAPPING_KEY = "import-mapping";
-
-const DEFAULT_MAPPING: Mapping = {
-	delimiter: ";",
-	headerRowIndex: "6",
-	dateColumn: "Date",
-	dateFormat: "dd.MM.yyyy",
-	descriptionColumn: "Notification text",
-	amountMode: "creditDebit",
-	amountColumn: "Amount",
-	creditColumn: "Credit in CHF",
-	debitColumn: "Debit in CHF",
-	decimalSeparator: ".",
-};
-
-function loadMapping(): Mapping {
-	try {
-		const saved = JSON.parse(localStorage.getItem(MAPPING_KEY) ?? "null");
-		if (saved && typeof saved === "object") {
-			const fields: Record<string, string> = { ...DEFAULT_MAPPING };
-			for (const key of Object.keys(DEFAULT_MAPPING)) {
-				if (typeof saved[key] === "string") fields[key] = saved[key];
-			}
-			return {
-				...(fields as unknown as Mapping),
-				amountMode: fields.amountMode === "single" ? "single" : "creditDebit",
-			};
-		}
-	} catch {
-		// Unreadable: start from the defaults.
-	}
-	return DEFAULT_MAPPING;
-}
-
-function saveMapping(mapping: Mapping) {
-	try {
-		localStorage.setItem(MAPPING_KEY, JSON.stringify(mapping));
-	} catch {
-		// Storage unavailable: the mapping is simply not remembered.
-	}
-}
-
-function buildConfig(
-	delimiter: string,
-	headerRowIndex: string,
-	dateColumn: string,
-	dateFormat: string,
-	descriptionColumn: string,
-	decimalSeparator: string,
-	amountMode: AmountMode,
-	amountColumn: string,
-	creditColumn: string,
-	debitColumn: string,
-): ImportConfig | null {
-	const headerRowIndexNumber = Number(headerRowIndex);
-	if (!Number.isInteger(headerRowIndexNumber) || headerRowIndexNumber < 0) {
-		return null;
-	}
+function buildConfig(mapping: Mapping): ImportConfig | null {
+	const headerRowIndex = Number(mapping.headerRowIndex);
+	if (!Number.isInteger(headerRowIndex) || headerRowIndex < 0) return null;
 
 	return {
-		delimiter,
-		headerRowIndex: headerRowIndexNumber,
-		dateColumn,
-		dateFormat,
-		descriptionColumn,
-		decimalSeparator,
-		...(amountMode === "single"
-			? { amountColumn }
-			: { creditColumn, debitColumn }),
+		delimiter: mapping.delimiter,
+		headerRowIndex,
+		dateColumn: mapping.dateColumn,
+		dateFormat: mapping.dateFormat,
+		descriptionColumn: mapping.descriptionColumn,
+		decimalSeparator: mapping.decimalSeparator,
+		...(mapping.amountMode === "single"
+			? { amountColumn: mapping.amountColumn }
+			: {
+					creditColumn: mapping.creditColumn,
+					debitColumn: mapping.debitColumn,
+				}),
 	};
 }
 
@@ -285,7 +226,9 @@ function ImportPage() {
 	const persist = useImportPersist();
 	const navigate = useNavigate();
 
-	const [initial] = useState(loadMapping);
+	const [{ preset: initialPreset, mapping: initial }] =
+		useState(loadImportChoice);
+	const [preset, setPreset] = useState(initialPreset);
 	const [file, setFile] = useState<File | null>(null);
 	const [delimiter, setDelimiter] = useState(initial.delimiter);
 	const [headerRowIndex, setHeaderRowIndex] = useState(initial.headerRowIndex);
@@ -305,7 +248,7 @@ function ImportPage() {
 	const [dragging, setDragging] = useState(false);
 	/** Positions of the previewed transactions the user removed. */
 	const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
-	const mapping: Mapping = {
+	const customMapping: Mapping = {
 		delimiter,
 		headerRowIndex,
 		dateColumn,
@@ -317,19 +260,15 @@ function ImportPage() {
 		debitColumn,
 		decimalSeparator,
 	};
+	const isCustom = preset === CUSTOM_PRESET;
+	const config = buildConfig(presetMapping(preset) ?? customMapping);
 
-	const config = buildConfig(
-		delimiter,
-		headerRowIndex,
-		dateColumn,
-		dateFormat,
-		descriptionColumn,
-		decimalSeparator,
-		amountMode,
-		amountColumn,
-		creditColumn,
-		debitColumn,
-	);
+	const choosePreset = (value: string) => {
+		setPreset(value);
+		setFormError(null);
+		// The preview was made with the other mapping.
+		preview.reset();
+	};
 
 	const runPreview = async (chosen: File | null) => {
 		setFormError(null);
@@ -347,9 +286,9 @@ function ImportPage() {
 		setRemoved(new Set());
 		try {
 			await preview.mutateAsync({ file: chosen, config });
-			saveMapping(mapping);
+			saveImportChoice(preset, customMapping);
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 
@@ -406,7 +345,7 @@ function ImportPage() {
 				search: { month: currentMonth() },
 			});
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 
@@ -529,133 +468,172 @@ function ImportPage() {
 							</label>
 						</div>
 
-						<div className="grid grid-cols-2 gap-4">
-							<div className="grid gap-2">
-								<Label htmlFor="import-delimiter">{m.import_delimiter()}</Label>
-								<Input
-									id="import-delimiter"
-									value={delimiter}
-									onChange={(event) => setDelimiter(event.target.value)}
-								/>
-							</div>
-							<div className="grid gap-2">
-								<Label htmlFor="import-header-row">
-									{m.import_header_row()}
-								</Label>
-								<Input
-									id="import-header-row"
-									type="number"
-									min="0"
-									value={headerRowIndex}
-									onChange={(event) => setHeaderRowIndex(event.target.value)}
-								/>
-							</div>
-						</div>
-
-						<div className="grid grid-cols-2 gap-4">
-							<div className="grid gap-2">
-								<Label htmlFor="import-date-column">
-									{m.import_date_column()}
-								</Label>
-								<Input
-									id="import-date-column"
-									value={dateColumn}
-									onChange={(event) => setDateColumn(event.target.value)}
-								/>
-							</div>
-							<div className="grid gap-2">
-								<Label htmlFor="import-date-format">
-									{m.import_date_format()}
-								</Label>
-								<Input
-									id="import-date-format"
-									value={dateFormat}
-									onChange={(event) => setDateFormat(event.target.value)}
-									placeholder="dd.MM.yyyy"
-								/>
-							</div>
-						</div>
-
 						<div className="grid gap-2">
-							<Label htmlFor="import-description-column">
-								{m.import_description_column()}
-							</Label>
-							<Input
-								id="import-description-column"
-								value={descriptionColumn}
-								onChange={(event) => setDescriptionColumn(event.target.value)}
-							/>
-						</div>
-
-						<div className="grid gap-2">
-							<Label htmlFor="import-amount-mode">
-								{m.import_amount_mode()}
-							</Label>
+							<Label htmlFor="import-preset">{m.import_preset()}</Label>
 							<Select
-								value={amountMode}
-								onValueChange={(value) => setAmountMode(value as AmountMode)}
+								value={preset}
+								onValueChange={choosePreset}
+								disabled={preview.isPending || persist.isPending}
 							>
-								<SelectTrigger id="import-amount-mode" className="w-full">
+								<SelectTrigger id="import-preset" className="w-full">
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="single">
-										{m.import_amount_mode_single()}
-									</SelectItem>
-									<SelectItem value="creditDebit">
-										{m.import_amount_mode_credit_debit()}
+									{IMPORT_PRESETS.map((item) => (
+										<SelectItem key={item.id} value={item.id}>
+											{item.name}
+										</SelectItem>
+									))}
+									<SelectItem value={CUSTOM_PRESET}>
+										{m.import_preset_custom()}
 									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
 
-						{amountMode === "single" ? (
-							<div className="grid gap-2">
-								<Label htmlFor="import-amount-column">
-									{m.import_amount_column()}
-								</Label>
-								<Input
-									id="import-amount-column"
-									value={amountColumn}
-									onChange={(event) => setAmountColumn(event.target.value)}
-								/>
-							</div>
-						) : (
-							<div className="grid grid-cols-2 gap-4">
-								<div className="grid gap-2">
-									<Label htmlFor="import-credit-column">
-										{m.import_credit_column()}
-									</Label>
-									<Input
-										id="import-credit-column"
-										value={creditColumn}
-										onChange={(event) => setCreditColumn(event.target.value)}
-									/>
+						{isCustom && (
+							<>
+								<div className="grid grid-cols-2 gap-4">
+									<div className="grid gap-2">
+										<Label htmlFor="import-delimiter">
+											{m.import_delimiter()}
+										</Label>
+										<Input
+											id="import-delimiter"
+											value={delimiter}
+											onChange={(event) => setDelimiter(event.target.value)}
+										/>
+									</div>
+									<div className="grid gap-2">
+										<Label htmlFor="import-header-row">
+											{m.import_header_row()}
+										</Label>
+										<Input
+											id="import-header-row"
+											type="number"
+											min="0"
+											value={headerRowIndex}
+											onChange={(event) =>
+												setHeaderRowIndex(event.target.value)
+											}
+										/>
+									</div>
 								</div>
-								<div className="grid gap-2">
-									<Label htmlFor="import-debit-column">
-										{m.import_debit_column()}
-									</Label>
-									<Input
-										id="import-debit-column"
-										value={debitColumn}
-										onChange={(event) => setDebitColumn(event.target.value)}
-									/>
-								</div>
-							</div>
-						)}
 
-						<div className="grid gap-2">
-							<Label htmlFor="import-decimal-separator">
-								{m.import_decimal_separator()}
-							</Label>
-							<Input
-								id="import-decimal-separator"
-								value={decimalSeparator}
-								onChange={(event) => setDecimalSeparator(event.target.value)}
-								className="w-24"
-							/>
-						</div>
+								<div className="grid grid-cols-2 gap-4">
+									<div className="grid gap-2">
+										<Label htmlFor="import-date-column">
+											{m.import_date_column()}
+										</Label>
+										<Input
+											id="import-date-column"
+											value={dateColumn}
+											onChange={(event) => setDateColumn(event.target.value)}
+										/>
+									</div>
+									<div className="grid gap-2">
+										<Label htmlFor="import-date-format">
+											{m.import_date_format()}
+										</Label>
+										<Input
+											id="import-date-format"
+											value={dateFormat}
+											onChange={(event) => setDateFormat(event.target.value)}
+											placeholder="dd.MM.yyyy"
+										/>
+									</div>
+								</div>
+
+								<div className="grid gap-2">
+									<Label htmlFor="import-description-column">
+										{m.import_description_column()}
+									</Label>
+									<Input
+										id="import-description-column"
+										value={descriptionColumn}
+										onChange={(event) =>
+											setDescriptionColumn(event.target.value)
+										}
+									/>
+								</div>
+
+								<div className="grid gap-2">
+									<Label htmlFor="import-amount-mode">
+										{m.import_amount_mode()}
+									</Label>
+									<Select
+										value={amountMode}
+										onValueChange={(value) =>
+											setAmountMode(value as AmountMode)
+										}
+									>
+										<SelectTrigger id="import-amount-mode" className="w-full">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="single">
+												{m.import_amount_mode_single()}
+											</SelectItem>
+											<SelectItem value="creditDebit">
+												{m.import_amount_mode_credit_debit()}
+											</SelectItem>
+										</SelectContent>
+									</Select>
+								</div>
+
+								{amountMode === "single" ? (
+									<div className="grid gap-2">
+										<Label htmlFor="import-amount-column">
+											{m.import_amount_column()}
+										</Label>
+										<Input
+											id="import-amount-column"
+											value={amountColumn}
+											onChange={(event) => setAmountColumn(event.target.value)}
+										/>
+									</div>
+								) : (
+									<div className="grid grid-cols-2 gap-4">
+										<div className="grid gap-2">
+											<Label htmlFor="import-credit-column">
+												{m.import_credit_column()}
+											</Label>
+											<Input
+												id="import-credit-column"
+												value={creditColumn}
+												onChange={(event) =>
+													setCreditColumn(event.target.value)
+												}
+											/>
+										</div>
+										<div className="grid gap-2">
+											<Label htmlFor="import-debit-column">
+												{m.import_debit_column()}
+											</Label>
+											<Input
+												id="import-debit-column"
+												value={debitColumn}
+												onChange={(event) => setDebitColumn(event.target.value)}
+											/>
+										</div>
+									</div>
+								)}
+
+								<div className="grid gap-2">
+									<Label htmlFor="import-decimal-separator">
+										{m.import_decimal_separator()}
+									</Label>
+									<Input
+										id="import-decimal-separator"
+										value={decimalSeparator}
+										onChange={(event) =>
+											setDecimalSeparator(event.target.value)
+										}
+										className="w-24"
+									/>
+								</div>
+							</>
+						)}
 
 						{formError && (
 							<p className="text-sm text-destructive">{formError}</p>

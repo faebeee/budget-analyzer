@@ -6,11 +6,13 @@ import {
 	coreFeatures,
 	createCoreRowModel,
 	flexRender,
+	type RowData,
 	type Table as TanStackTable,
 	tableFeatures,
 	useTable,
 } from "@tanstack/react-table";
 import type * as React from "react";
+import { Fragment } from "react";
 import {
 	Table,
 	TableBody,
@@ -27,13 +29,12 @@ export const dataTableFeatures = tableFeatures({
 	columnSizingFeature,
 });
 
-export type DataTableColumnDef<TData, TValue = unknown> = ColumnDef<
-	typeof dataTableFeatures,
-	TData,
-	TValue
->;
+export type DataTableColumnDef<
+	TData extends RowData,
+	TValue = unknown,
+> = ColumnDef<typeof dataTableFeatures, TData, TValue>;
 
-interface DataTableProps<TData> {
+interface DataTableProps<TData extends RowData> {
 	table?: TanStackTable<typeof dataTableFeatures, TData>;
 	data?: TData[];
 	columns?: DataTableColumnDef<TData, unknown>[];
@@ -43,7 +44,7 @@ interface DataTableProps<TData> {
 	rowClassName?: (row: TData) => string | undefined;
 }
 
-export function DataTable<TData>({
+export function DataTable<TData extends RowData>({
 	table: tableProp,
 	data,
 	columns,
@@ -64,14 +65,16 @@ export function DataTable<TData>({
 			<TableHeader>
 				{table.getHeaderGroups().map((headerGroup) => (
 					<TableRow key={headerGroup.id}>
-						{headerGroup.headers.map((header) =>
-							header.isPlaceholder
-								? null
-								: flexRender(
-										header.column.columnDef.header,
-										header.getContext(),
-									),
-						)}
+						{headerGroup.headers.map((header) => (
+							<Fragment key={header.id}>
+								{header.isPlaceholder
+									? null
+									: flexRender(
+											header.column.columnDef.header,
+											header.getContext(),
+										)}
+							</Fragment>
+						))}
 					</TableRow>
 				))}
 			</TableHeader>
@@ -87,11 +90,11 @@ export function DataTable<TData>({
 							onRowClick ? () => onRowClick(row.original as TData) : undefined
 						}
 					>
-						{row
-							.getAllCells()
-							.map((cell) =>
-								flexRender(cell.column.columnDef.cell, cell.getContext()),
-							)}
+						{row.getAllCells().map((cell) => (
+							<Fragment key={cell.id}>
+								{flexRender(cell.column.columnDef.cell, cell.getContext())}
+							</Fragment>
+						))}
 					</TableRow>
 				))}
 			</TableBody>

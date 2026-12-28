@@ -6,7 +6,7 @@ import {
 	type TransactionFormValues,
 } from "#/components/transaction-form-dialog";
 import { useUpdateTransaction } from "#/hooks/use-transactions";
-import { ApiError } from "#/lib/api-client";
+import { toastError } from "#/lib/error-toast";
 import { m } from "#/paraglide/messages";
 
 /** The edit form for `transaction`, open while there is one. */
@@ -32,7 +32,7 @@ export function EditTransactionDialog({
 			toast.success(m.transaction_updated());
 			onClose();
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 

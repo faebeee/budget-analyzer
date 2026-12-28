@@ -8,6 +8,7 @@ import { PageSkeleton } from "#/components/page-skeleton";
 import { Tile, TileHeader } from "#/components/tile";
 import { Button } from "#/components/ui/button";
 import { useSetRecurringIgnored, useSubscriptions } from "#/hooks/use-insights";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrency, formatCurrencyRounded } from "#/lib/format";
 import { cadenceLabel, formatShortDate } from "#/lib/insights";
 import { cn } from "#/lib/utils";
@@ -314,7 +315,7 @@ function SubscriptionTable({
 				});
 			}
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : String(error));
+			toastError(error);
 		}
 	};
 

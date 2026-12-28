@@ -2,11 +2,13 @@
 //! Data commands run off the main thread and fail with `Locked` until a
 //! database file has been unlocked.
 
+use serde::Serialize;
 use tauri::State;
 
 use crate::analytics::{self, MonthlyAnalytics, YearlyAnalytics};
 use crate::backup::{self, BackupInfo, BackupStatus, UpdateBackupSettingsInput};
 use crate::categories;
+use crate::crash;
 use crate::csv_import::{self, ImportConfig, ImportResult, PersistResult};
 use crate::db;
 use crate::demo::{self, Language};
@@ -20,7 +22,9 @@ use crate::models::{
 use crate::pg_import::{self, PostgresConfig, PostgresImportResult};
 use crate::settings::{self, Settings, UpdateSettingsInput};
 use crate::transactions;
-use crate::vault::{self, DatabaseStatus, OpenDatabase, RecentFile, UnlockInput, Vault};
+use crate::vault::{
+    self, DatabaseStatus, MigrationChoice, OpenDatabase, RecentFile, UnlockInput, Vault,
+};
 
 // ---------------------------------------------------------------------------
 // Database file / password management
@@ -115,12 +119,40 @@ pub fn create_database(
     status(&vault)
 }
 
+/// Opens the file; one from an older version of the app is only migrated if
+/// the user confirmed it, after a backup unless they declined one.
+fn open_file(
+    vault: &Vault,
+    path: &std::path::Path,
+    password: &str,
+    migrate: Option<MigrationChoice>,
+) -> AppResult<rusqlite::Connection> {
+    let Some(choice) = migrate else {
+        return db::open(path, password);
+    };
+    db::open_and_migrate(path, password, || {
+        if choice == MigrationChoice::Backup {
+            let (folder, keep, _) = backup_folder(vault, path)?;
+            backup::create(path, &folder, keep, backup::now())?;
+        }
+        Ok(())
+    })
+}
+
+/// Where backups of this file go. Works while it is still locked.
+#[tauri::command(async)]
+pub fn locate_backup_folder(vault: State<Vault>, path: String) -> AppResult<String> {
+    let path = vault::canonical(&path)?;
+    let (folder, _, _) = backup_folder(&vault, &path)?;
+    Ok(folder.to_string_lossy().into_owned())
+}
+
 #[tauri::command(async)]
 pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<DatabaseStatus> {
     let path = vault::canonical(&input.path)?;
     match input.password {
         Some(password) => {
-            let conn = db::open(&path, &password)?;
+            let conn = open_file(&vault, &path, &password, input.migrate)?;
             apply_remember(&vault, &path, &password, input.remember)?;
             set_open(
                 &vault,
@@ -132,7 +164,7 @@ pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<Datab
         }
         None => {
             let password = vault::keychain_get(&path).ok_or(AppError::WrongPassword)?;
-            match db::open(&path, &password) {
+            match open_file(&vault, &path, &password, input.migrate) {
                 Ok(conn) => {
                     vault.remember_recent(&path, true)?;
                     set_open(
@@ -529,4 +561,300 @@ pub fn restore_backup(vault: State<Vault>, backup_path: String) -> AppResult<Dat
         Ok(())
     })?;
     status(&vault)
+}
+
+// ---------------------------------------------------------------------------
+// Problem reports
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemInfo {
+    version: String,
+    os: &'static str,
+    arch: &'static str,
+    webview: Option<String>,
+}
+
+#[tauri::command]
+pub fn system_info<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> SystemInfo {
+    SystemInfo {
+        version: app.package_info().version.to_string(),
+        os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        webview: tauri::webview_version().ok(),
+    }
+}
+
+/// The crash the user has neither reported nor dismissed yet, if any.
+#[tauri::command(async)]
+pub fn last_crash(vault: State<Vault>) -> AppResult<Option<crash::Crash>> {
+    Ok(crash::last(&vault.data_dir()?))
+}
+
+#[tauri::command(async)]
+pub fn clear_crash(vault: State<Vault>) -> AppResult<()> {
+    crash::clear(&vault.data_dir()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::{App, Manager};
+    use tempfile::TempDir;
+
+    use super::*;
+
+    const PASSWORD: &str = "correct horse";
+
+    /// The commands of an app with its own folders and no window.
+    struct Fixture {
+        app: App<MockRuntime>,
+        dir: TempDir,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let vault = Vault::default();
+            *vault.config_dir.lock().unwrap() = Some(dir.path().join("config"));
+            *vault.data_dir.lock().unwrap() = Some(dir.path().join("data"));
+            let app = mock_app();
+            app.manage(vault);
+            Self { app, dir }
+        }
+
+        /// With a new, open database.
+        fn with_database(remember: bool) -> Self {
+            let fixture = Self::new();
+            create_database(
+                fixture.vault(),
+                fixture.path_string(),
+                PASSWORD.into(),
+                remember,
+            )
+            .unwrap();
+            fixture
+        }
+
+        fn vault(&self) -> State<'_, Vault> {
+            self.app.state()
+        }
+
+        fn path(&self) -> PathBuf {
+            let dir = std::fs::canonicalize(self.dir.path()).unwrap();
+            dir.join("budget.sqlite")
+        }
+
+        fn path_string(&self) -> String {
+            self.path().to_string_lossy().into_owned()
+        }
+
+        fn open(
+            &self,
+            password: Option<&str>,
+            migrate: Option<MigrationChoice>,
+        ) -> AppResult<DatabaseStatus> {
+            let input = UnlockInput {
+                path: self.path_string(),
+                password: password.map(Into::into),
+                remember: false,
+                migrate,
+            };
+            open_database(self.vault(), input)
+        }
+
+        fn is_open(&self) -> bool {
+            database_status(self.vault()).unwrap().open
+        }
+
+        fn backup_dir(&self) -> PathBuf {
+            locate_backup_folder(self.vault(), self.path_string())
+                .unwrap()
+                .into()
+        }
+
+        fn backups(&self) -> Vec<BackupInfo> {
+            backup::list(&self.backup_dir(), &self.path()).unwrap()
+        }
+
+        fn add_category(&self, name: &str) {
+            let input = serde_json::json!({ "name": name, "monthlyLimit": 1, "type": "expense" });
+            create_category(self.vault(), serde_json::from_value(input).unwrap()).unwrap();
+        }
+
+        fn category_names(&self) -> Vec<String> {
+            let categories = list_categories(self.vault()).unwrap();
+            categories.into_iter().map(|c| c.name).collect()
+        }
+    }
+
+    #[test]
+    fn create_lock_and_unlock() {
+        let f = Fixture::with_database(false);
+        let status = database_status(f.vault()).unwrap();
+        assert!(status.open && !status.demo && !status.has_saved_password);
+        assert_eq!(status.path, Some(f.path_string()));
+        assert_eq!(list_recent_files(f.vault())[0].name, "budget.sqlite");
+        f.add_category("Food");
+
+        close_database(f.vault()).unwrap();
+        assert!(!f.is_open());
+        assert!(matches!(list_categories(f.vault()), Err(AppError::Locked)));
+
+        assert!(matches!(
+            f.open(Some("wrong password"), None),
+            Err(AppError::WrongPassword)
+        ));
+        assert!(!f.is_open());
+        f.open(Some(PASSWORD), None).unwrap();
+        assert_eq!(f.category_names(), ["Food"]);
+    }
+
+    #[test]
+    fn an_old_file_is_backed_up_and_updated_only_after_confirming() {
+        let f = Fixture::new();
+        db::tests::create_old_file(&f.path(), PASSWORD);
+        let original = std::fs::read(f.path()).unwrap();
+
+        assert!(matches!(
+            f.open(Some(PASSWORD), None),
+            Err(AppError::MigrationRequired)
+        ));
+        assert!(!f.is_open());
+        assert_eq!(std::fs::read(f.path()).unwrap(), original);
+        assert!(f.backups().is_empty());
+
+        f.open(Some(PASSWORD), Some(MigrationChoice::Backup))
+            .unwrap();
+        assert_eq!(f.category_names(), ["Food"]);
+        let backups = f.backups();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(std::fs::read(&backups[0].path).unwrap(), original);
+    }
+
+    #[test]
+    fn a_failing_backup_stops_the_update() {
+        let f = Fixture::new();
+        db::tests::create_old_file(&f.path(), PASSWORD);
+        let original = std::fs::read(f.path()).unwrap();
+        // A file where the backup folder should be.
+        let folder = f.backup_dir();
+        std::fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        std::fs::write(&folder, "in the way").unwrap();
+
+        assert!(f
+            .open(Some(PASSWORD), Some(MigrationChoice::Backup))
+            .is_err());
+        assert!(!f.is_open());
+        assert_eq!(std::fs::read(f.path()).unwrap(), original);
+
+        f.open(Some(PASSWORD), Some(MigrationChoice::SkipBackup))
+            .unwrap();
+        assert_eq!(f.category_names(), ["Food"]);
+    }
+
+    #[test]
+    fn a_remembered_password_unlocks_and_follows_password_changes() {
+        let f = Fixture::with_database(true);
+        close_database(f.vault()).unwrap();
+        assert!(f.open(None, None).unwrap().has_saved_password);
+
+        assert!(matches!(
+            change_password(f.vault(), "wrong password".into(), "battery staple".into()),
+            Err(AppError::WrongPassword)
+        ));
+        change_password(f.vault(), PASSWORD.into(), "battery staple".into()).unwrap();
+        close_database(f.vault()).unwrap();
+        f.open(None, None).unwrap();
+
+        // Turned off, it is gone.
+        let status = set_remember_password(f.vault(), false, None).unwrap();
+        assert!(!status.has_saved_password);
+        close_database(f.vault()).unwrap();
+        assert!(matches!(f.open(None, None), Err(AppError::WrongPassword)));
+    }
+
+    #[test]
+    fn an_outdated_saved_password_is_dropped() {
+        let f = Fixture::with_database(true);
+        close_database(f.vault()).unwrap();
+        // The password was changed on another device.
+        vault::keychain_set(&f.path(), "an older one").unwrap();
+        assert!(matches!(f.open(None, None), Err(AppError::WrongPassword)));
+        assert_eq!(vault::keychain_get(&f.path()), None);
+        assert!(!list_recent_files(f.vault())[0].has_saved_password);
+    }
+
+    #[test]
+    fn remembering_needs_the_right_password() {
+        let f = Fixture::with_database(false);
+        assert!(set_remember_password(f.vault(), true, None).is_err());
+        assert!(set_remember_password(f.vault(), true, Some("wrong password".into())).is_err());
+        assert_eq!(vault::keychain_get(&f.path()), None);
+        let status = set_remember_password(f.vault(), true, Some(PASSWORD.into())).unwrap();
+        assert!(status.has_saved_password);
+
+        forget_recent_file(f.vault(), f.path_string()).unwrap();
+        assert_eq!(vault::keychain_get(&f.path()), None);
+        assert!(list_recent_files(f.vault()).is_empty());
+    }
+
+    #[test]
+    fn the_demo_has_data_but_no_file() {
+        let f = Fixture::new();
+        let status = open_demo(f.vault(), Language::En).unwrap();
+        assert!(status.open && status.demo && status.path.is_none());
+        assert!(!f.category_names().is_empty());
+        assert!(matches!(backup_now(f.vault()), Err(AppError::Demo)));
+        assert!(matches!(
+            change_password(f.vault(), PASSWORD.into(), "battery staple".into()),
+            Err(AppError::Demo)
+        ));
+        assert!(list_recent_files(f.vault()).is_empty());
+    }
+
+    #[test]
+    fn automatic_backups_run_once_a_day_when_enabled() {
+        let f = Fixture::with_database(false);
+        let off = UpdateBackupSettingsInput {
+            enabled: Some(false),
+            ..Default::default()
+        };
+        assert!(!update_backup_settings(f.vault(), off).unwrap().enabled);
+        assert!(backup_if_due(f.vault()).unwrap().is_none());
+
+        let on = UpdateBackupSettingsInput {
+            enabled: Some(true),
+            ..Default::default()
+        };
+        update_backup_settings(f.vault(), on).unwrap();
+        assert!(backup_if_due(f.vault()).unwrap().is_some());
+        assert!(backup_if_due(f.vault()).unwrap().is_none());
+        assert_eq!(backup_status(f.vault()).unwrap().backups.len(), 1);
+    }
+
+    #[test]
+    fn restoring_keeps_the_current_data_as_a_backup_and_locks() {
+        let f = Fixture::with_database(false);
+        f.add_category("Before");
+        let yesterday = backup::now() - chrono::Duration::days(1);
+        let old = backup::create(&f.path(), &f.backup_dir(), 10, yesterday).unwrap();
+        f.add_category("After");
+        let current = std::fs::read(f.path()).unwrap();
+
+        let elsewhere = f.dir.path().join("other.sqlite");
+        assert!(matches!(
+            restore_backup(f.vault(), elsewhere.to_string_lossy().into_owned()),
+            Err(AppError::NotFound(_))
+        ));
+        assert!(f.is_open());
+
+        assert!(!restore_backup(f.vault(), old.path).unwrap().open);
+        assert_eq!(std::fs::read(&f.backups()[0].path).unwrap(), current);
+        f.open(Some(PASSWORD), None).unwrap();
+        assert_eq!(f.category_names(), ["Before"]);
+    }
 }

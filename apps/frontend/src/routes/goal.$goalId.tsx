@@ -44,7 +44,7 @@ import {
 } from "#/components/ui/dialog";
 import { useCategories } from "#/hooks/use-categories";
 import { useDeleteGoal, useGoals, useUpdateGoal } from "#/hooks/use-goals";
-import { ApiError } from "#/lib/api-client";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrency, formatCurrencyRounded } from "#/lib/format";
 import {
 	addMonths,
@@ -90,7 +90,7 @@ function GoalPage() {
 			toast.success(message);
 			return true;
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 			return false;
 		}
 	};
@@ -106,7 +106,7 @@ function GoalPage() {
 			setDeleteOpen(false);
 			navigate({ to: "/goals" });
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 

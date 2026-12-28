@@ -21,7 +21,7 @@ import { Tile } from "#/components/tile";
 import { Button } from "#/components/ui/button";
 import { useCategories } from "#/hooks/use-categories";
 import { useCreateGoal, useGoals } from "#/hooks/use-goals";
-import { ApiError } from "#/lib/api-client";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrencyRounded } from "#/lib/format";
 import { type GoalSummary, summarizeGoal } from "#/lib/goals";
 import { m } from "#/paraglide/messages";
@@ -60,7 +60,7 @@ function GoalsPage() {
 				params: { goalId: String(goal.id) },
 			});
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 

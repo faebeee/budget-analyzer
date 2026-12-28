@@ -17,7 +17,7 @@ import { Slider } from "#/components/ui/slider";
 import { useMonthlyAnalytics, useYearlyAnalytics } from "#/hooks/use-analytics";
 import { useCategories, useUpdateCategory } from "#/hooks/use-categories";
 import { transactionsQueryKey } from "#/hooks/use-transactions";
-import { ApiError } from "#/lib/api-client";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrency, formatCurrencyRounded } from "#/lib/format";
 import { formatShortDate } from "#/lib/insights";
 import {
@@ -453,7 +453,7 @@ function LimitTile({
 			await queryClient.invalidateQueries({ queryKey: ["analytics"] });
 			toast.success(m.category_limit_saved({ amount: formatCurrency(limit) }));
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 

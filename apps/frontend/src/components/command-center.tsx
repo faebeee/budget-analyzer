@@ -15,7 +15,13 @@ import {
 	runCommand,
 	setCommandHandler,
 } from "#/lib/commands";
+import {
+	errorMessage,
+	PROBLEM_TOAST_ID,
+	reportAction,
+} from "#/lib/error-toast";
 import { currentMonth } from "#/lib/periods";
+import { isUnexpected } from "#/lib/problem-report";
 import { m } from "#/paraglide/messages";
 
 /**
@@ -80,10 +86,12 @@ export function CommandCenter() {
 				toast.promise(backupNow.mutateAsync(), {
 					loading: m.backup_running(),
 					success: m.backup_done(),
-					error: (error: unknown) =>
-						m.backup_failed({
-							error: error instanceof Error ? error.message : String(error),
-						}),
+					error: (error: unknown) => ({
+						message: m.backup_failed({ error: errorMessage(error) }),
+						action: isUnexpected(error) ? reportAction(error) : undefined,
+					}),
+					// Takes the place of the notice for failed changes.
+					id: PROBLEM_TOAST_ID,
 				});
 				break;
 			case "lock":

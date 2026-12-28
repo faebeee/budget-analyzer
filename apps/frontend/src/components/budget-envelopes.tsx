@@ -2,41 +2,10 @@ import type { CSSProperties } from "react";
 import type { MonthlyAnalyticsCategory } from "#/api/analytics";
 import { CategoryType } from "#/api/categories";
 import type { CategoryForecast, MonthForecast } from "#/api/insights";
+import { budgetState, FILL_COLOR } from "#/lib/budget";
 import { formatCurrency } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
-
-/** Overspending up to this share of the limit is orange, beyond it red. */
-const OVER_TOLERANCE_PERCENT = 10;
-
-type EnvelopeState =
-	| "none"
-	| "unlimited"
-	| "available"
-	| "met"
-	| "over"
-	| "exceeded";
-
-function envelopeState(category: MonthlyAnalyticsCategory): EnvelopeState {
-	// Whole cents, so summed amounts still compare equal to the limit.
-	const spent = Math.round(category.spent * 100);
-	const limit = Math.round(category.monthlyLimit * 100);
-	if (limit <= 0) return spent > 0 ? "unlimited" : "none";
-	if (spent < limit) return "available";
-	if (spent === limit) return "met";
-	return (spent - limit) * 100 <= limit * OVER_TOLERANCE_PERCENT
-		? "over"
-		: "exceeded";
-}
-
-const FILL_COLOR: Record<EnvelopeState, string> = {
-	none: "transparent",
-	unlimited: "color-mix(in oklab, var(--muted-foreground) 40%, transparent)",
-	available: "var(--budget-available)",
-	met: "var(--budget-met)",
-	over: "var(--budget-over)",
-	exceeded: "var(--budget-exceeded)",
-};
 
 /**
  * One bar per expense category, filling toward the category's monthly limit.
@@ -121,7 +90,7 @@ function Envelope({
 	onSelect: (category: MonthlyAnalyticsCategory) => void;
 	forecast?: CategoryForecast;
 }) {
-	const state = envelopeState(category);
+	const state = budgetState(category.spent, category.monthlyLimit);
 	const isOver = state === "over" || state === "exceeded";
 	const { spent, monthlyLimit } = category;
 	const projected =

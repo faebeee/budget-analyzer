@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 
+#[cfg(not(test))]
 const KEYCHAIN_SERVICE: &str = "Budget Analyzer";
 const MAX_RECENT_FILES: usize = 8;
 
@@ -146,27 +147,64 @@ pub fn canonical(path: &str) -> AppResult<PathBuf> {
     Ok(std::fs::canonicalize(parent)?.join(name))
 }
 
-fn keychain_entry(path: &Path) -> AppResult<keyring::Entry> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, &path.to_string_lossy())
-        .map_err(|e| AppError::Keychain(e.to_string()))
-}
+#[cfg(not(test))]
+mod keychain {
+    use super::*;
 
-pub fn keychain_get(path: &Path) -> Option<String> {
-    keychain_entry(path).ok()?.get_password().ok()
-}
+    fn keychain_entry(path: &Path) -> AppResult<keyring::Entry> {
+        keyring::Entry::new(KEYCHAIN_SERVICE, &path.to_string_lossy())
+            .map_err(|e| AppError::Keychain(e.to_string()))
+    }
 
-pub fn keychain_set(path: &Path, password: &str) -> AppResult<()> {
-    keychain_entry(path)?
-        .set_password(password)
-        .map_err(|e| AppError::Keychain(e.to_string()))
-}
+    pub fn keychain_get(path: &Path) -> Option<String> {
+        keychain_entry(path).ok()?.get_password().ok()
+    }
 
-pub fn keychain_delete(path: &Path) -> AppResult<()> {
-    match keychain_entry(path)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(AppError::Keychain(e.to_string())),
+    pub fn keychain_set(path: &Path, password: &str) -> AppResult<()> {
+        keychain_entry(path)?
+            .set_password(password)
+            .map_err(|e| AppError::Keychain(e.to_string()))
+    }
+
+    pub fn keychain_delete(path: &Path) -> AppResult<()> {
+        match keychain_entry(path)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(AppError::Keychain(e.to_string())),
+        }
     }
 }
+
+/// Tests must never touch the real keychain, so theirs lives in memory.
+#[cfg(test)]
+mod keychain {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    static ENTRIES: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
+
+    pub fn keychain_get(path: &Path) -> Option<String> {
+        ENTRIES.lock().unwrap().as_ref()?.get(path).cloned()
+    }
+
+    pub fn keychain_set(path: &Path, password: &str) -> AppResult<()> {
+        ENTRIES
+            .lock()
+            .unwrap()
+            .get_or_insert_default()
+            .insert(path.to_path_buf(), password.to_string());
+        Ok(())
+    }
+
+    pub fn keychain_delete(path: &Path) -> AppResult<()> {
+        if let Some(entries) = ENTRIES.lock().unwrap().as_mut() {
+            entries.remove(path);
+        }
+        Ok(())
+    }
+}
+
+pub use keychain::{keychain_delete, keychain_get, keychain_set};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -195,6 +233,15 @@ pub struct UnlockInput {
     pub password: Option<String>,
     #[serde(default)]
     pub remember: bool,
+    /// Set once the user confirmed updating a file from an older version.
+    pub migrate: Option<MigrationChoice>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MigrationChoice {
+    Backup,
+    SkipBackup,
 }
 
 pub fn recent_file(entry: &RecentEntry) -> RecentFile {
@@ -207,5 +254,93 @@ pub fn recent_file(entry: &RecentEntry) -> RecentFile {
             .unwrap_or_default(),
         exists: entry.path.is_file(),
         has_saved_password: entry.saved_password,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vault(dir: &Path) -> Vault {
+        let vault = Vault::default();
+        *vault.config_dir.lock().unwrap() = Some(dir.join("config"));
+        vault
+    }
+
+    fn recent(vault: &Vault) -> Vec<(String, bool)> {
+        vault
+            .read_recent()
+            .iter()
+            .map(|e| (e.path.to_string_lossy().into_owned(), e.saved_password))
+            .collect()
+    }
+
+    #[test]
+    fn recent_files_are_newest_first_without_repeats() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault(dir.path());
+        assert!(vault.read_recent().is_empty());
+
+        vault.remember_recent(Path::new("a"), false).unwrap();
+        vault.remember_recent(Path::new("b"), false).unwrap();
+        vault.remember_recent(Path::new("a"), true).unwrap();
+        assert_eq!(recent(&vault), [("a".into(), true), ("b".into(), false)]);
+        assert!(vault.has_saved_password(Path::new("a")));
+        assert!(!vault.has_saved_password(Path::new("b")));
+
+        vault.forget_recent(Path::new("a")).unwrap();
+        assert_eq!(recent(&vault), [("b".into(), false)]);
+
+        for i in 0..20 {
+            vault
+                .remember_recent(Path::new(&format!("{i}")), false)
+                .unwrap();
+        }
+        assert_eq!(vault.read_recent().len(), MAX_RECENT_FILES);
+        assert_eq!(recent(&vault)[0].0, "19");
+    }
+
+    #[test]
+    fn an_unreadable_recent_list_counts_as_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault(dir.path());
+        std::fs::create_dir_all(dir.path().join("config")).unwrap();
+        std::fs::write(dir.path().join("config/recent-files.json"), "{broken").unwrap();
+        assert!(vault.read_recent().is_empty());
+        vault.remember_recent(Path::new("a"), false).unwrap();
+        assert_eq!(vault.read_recent().len(), 1);
+    }
+
+    #[test]
+    fn recent_files_tell_whether_they_still_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("budget.sqlite");
+        let entry = RecentEntry {
+            path: path.clone(),
+            saved_password: true,
+        };
+        assert!(!recent_file(&entry).exists);
+        std::fs::write(&path, "x").unwrap();
+        let file = recent_file(&entry);
+        assert!(file.exists && file.has_saved_password);
+        assert_eq!(file.name, "budget.sqlite");
+    }
+
+    #[test]
+    fn a_file_has_one_canonical_path_before_and_after_it_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        let roundabout = dir.path().join("sub/../budget.sqlite");
+        let roundabout = roundabout.to_str().unwrap();
+        let before = canonical(roundabout).unwrap();
+        std::fs::write(&before, "x").unwrap();
+        assert_eq!(canonical(roundabout).unwrap(), before);
+        assert!(canonical(dir.path().join("no/such.sqlite").to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn data_needs_an_open_database() {
+        let result = Vault::default().with_conn(|_| Ok(()));
+        assert!(matches!(result, Err(AppError::Locked)));
     }
 }

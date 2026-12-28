@@ -18,6 +18,8 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { Switch } from "#/components/ui/switch";
 import { useSettings, useUpdateSettings } from "#/hooks/use-settings";
+import { toastError } from "#/lib/error-toast";
+import { showReport, USER_PROBLEM } from "#/lib/problem-report";
 import {
 	FORCED_MODE,
 	setTheme,
@@ -55,6 +57,7 @@ function SettingsPage() {
 				<AppearanceCard />
 				{settings && <CurrencyCard initialCurrency={settings.currency} />}
 				<UpdatesCard />
+				<ReportCard />
 			</div>
 		</Page>
 	);
@@ -326,7 +329,7 @@ function CurrencyCard({ initialCurrency }: { initialCurrency: string }) {
 			await updateSettings.mutateAsync({ currency: trimmed });
 			toast.success(m.app_settings_saved());
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : String(error));
+			toastError(error);
 		}
 	};
 
@@ -475,6 +478,22 @@ function UpdatesCard() {
 							m.app_settings_updates_version({ version })}
 					</p>
 				</div>
+			</CardContent>
+		</Card>
+	);
+}
+
+function ReportCard() {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{m.report_title()}</CardTitle>
+				<CardDescription>{m.app_settings_report_subtitle()}</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<Button variant="outline" onClick={() => showReport(USER_PROBLEM)}>
+					{m.app_settings_report_action()}
+				</Button>
 			</CardContent>
 		</Card>
 	);

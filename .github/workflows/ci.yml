@@ -1,0 +1,99 @@
+# Lint, type check, tests and a frontend build on every push. The release
+# workflow calls this one too, and builds installers only if it passes.
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  # Pull requests from forks; branches of this repository run on push.
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # npm is set up as in release.yml, which explains why.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install the npm version the project pins
+        id: npm
+        run: |
+          npm_version=$(node -p 'require("./package.json").devEngines.packageManager.version')
+          (cd "$RUNNER_TEMP" && npm install --global "npm@$npm_version")
+          echo "cache-dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.npm.outputs.cache-dir }}
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Lint, type check and test
+        run: npx turbo run lint check-types test --continue
+
+      # On its own: the build writes the message functions the tests read.
+      - name: Build
+        run: npx turbo run build
+
+  rust:
+    name: Rust (${{ matrix.name }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            runner: macos-latest
+          - name: Windows
+            runner: windows-latest
+          - name: Linux
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/frontend/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libdbus-1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/frontend/src-tauri -> target
+          key: test-${{ matrix.runner }}
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+
+      - name: Test
+        run: cargo test --locked

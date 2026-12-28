@@ -2,6 +2,7 @@ mod analytics;
 mod backup;
 mod categories;
 mod commands;
+mod crash;
 mod csv_import;
 mod dates;
 mod db;
@@ -89,6 +90,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
         .on_menu_event(|app, event| {
             let _ = app.emit("menu", event.id().as_ref());
         })
@@ -97,7 +99,14 @@ pub fn run() {
             let config_dir = app.path().app_config_dir()?;
             *app.state::<vault::Vault>().config_dir.lock().unwrap() = Some(config_dir);
             let data_dir = app.path().app_data_dir()?;
-            *app.state::<vault::Vault>().data_dir.lock().unwrap() = Some(data_dir);
+            *app.state::<vault::Vault>().data_dir.lock().unwrap() = Some(data_dir.clone());
+            let handle = app.handle().clone();
+            let version = app.package_info().version.to_string();
+            crash::install(data_dir, version, move || {
+                let handle = handle.clone();
+                // Not from the crashing thread, which may hold locks.
+                let _ = std::thread::Builder::new().spawn(move || handle.emit("crash", ()));
+            });
             #[cfg(target_os = "macos")]
             app.set_menu(build_menu(app.handle())?)?;
             Ok(())
@@ -108,6 +117,7 @@ pub fn run() {
             commands::forget_recent_file,
             commands::create_database,
             commands::open_database,
+            commands::locate_backup_folder,
             commands::open_demo,
             commands::close_database,
             commands::change_password,
@@ -146,6 +156,9 @@ pub fn run() {
             commands::backup_if_due,
             commands::update_backup_settings,
             commands::restore_backup,
+            commands::system_info,
+            commands::last_crash,
+            commands::clear_crash,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Budget Analyzer");

@@ -24,7 +24,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release gets installers only if all checks and tests pass.
+  test:
+    name: Test
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: test
     name: Build (${{ matrix.name }})
     strategy:
       fail-fast: false

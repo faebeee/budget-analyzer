@@ -22,7 +22,10 @@ Prerequisites: Node 24+, Rust (stable), and the
 npm install
 npm run app          # starts Vite on :1420 and the desktop window
 npm run app:build    # release bundles in apps/frontend/src-tauri/target/release/bundle
-npm run test:rust -w frontend
+npm test             # frontend tests (npm run test:watch -w frontend to keep them running)
+npm run test:rust    # backend tests
+npm run lint
+npm run check-types
 ```
 
 Building for Windows or Linux has to happen on that OS (or in CI). SQLCipher
@@ -40,6 +43,10 @@ Publishing a GitHub release builds the app in CI
 The release tag sets the app version: tag `v1.2.0` builds version 1.2.0, so
 there is no version to bump by hand. Windows `.msi` installers only accept
 numeric pre-release versions (`v1.2.0-1`, not `v1.2.0-beta`).
+
+Every push runs lint, type check and all tests
+(`.github/workflows/ci.yml`). A release runs them again first: if one fails,
+the release stays without installers until the workflow is rerun and passes.
 
 The builds take 15–30 minutes. To try them without releasing, run
 **Release builds** from the Actions tab; the installers are then attached to
@@ -82,6 +89,17 @@ one-time manual install.
 - Lock the database before copying the file, so every change has been written.
   When you're not using the app the file is self-contained (no `-wal`/`-shm` side files).
 
+### Database updates
+
+- A new version of the app may need to change the database. It then asks before
+  touching the file: **Back up and update** copies it to the backup folder
+  first, and **Cancel** leaves it as it is.
+- Older versions of the app can't open an updated file. To go back, use that
+  backup with the older version.
+- Every change to the schema or to stored data is a migration: append it to
+  `MIGRATIONS` in `apps/frontend/src-tauri/src/db.rs` and never edit one that
+  was released.
+
 ### Backups
 
 - While a database is unlocked, the app copies the encrypted file once a day
@@ -94,6 +112,24 @@ one-time manual install.
 - **Restore…** saves the current data as a backup first, replaces the file and
   locks the database. Unlock it with the password the database had when that
   backup was made.
+
+## Problem reports
+
+When a page crashes, an unexpected error occurs or the backend panics, the app
+offers to report it. **Settings → Report a problem** is there for anything
+else. The report opens as a prefilled GitHub issue in the browser; nothing is
+sent until it is submitted there.
+
+Issues are public, so a report contains only the app version, the operating
+system, the kind of error, the page without ids and places in the code, never
+an error's message (it can contain paths or imported values). The dialog shows
+all of it first. Keep it that way when changing `src/lib/problem-report.ts`,
+`AppError::detail` or `src-tauri/src/crash.rs`.
+
+Backend panics are kept in `crash.json` in the app's data folder until they are
+reported or dismissed. Crashes inside native libraries aren't caught. Places in
+the frontend refer to the minified build: to look one up, check out the
+release's tag and run `npx vite build --sourcemap` in `apps/frontend`.
 
 ## Demo
 
@@ -116,8 +152,9 @@ when you exit the demo.
   show where spending is heading: bills still due plus day-to-day spending at
   a pace blended from this month and the previous three. Insights warns when a
   category is heading over its limit.
-- **Import**: drop a CSV file anywhere on the window. The column mapping is
-  remembered, and rows that are already in the database are marked and
+- **Import**: drop a CSV file anywhere on the window. Pick the preset for your
+  bank (PostFinance) or **Custom** to map the columns yourself; the choice is
+  remembered. Presets live in `src/lib/import-presets.ts`. Rows that are already in the database are marked and
   skipped (identical rows in one file are each imported once).
 - **Keyboard**: ⌘K opens the command menu (pages, actions, transactions); press
   `?` or ⌘/ for the list of shortcuts. ⌥←/→ steps months; in the sort card,

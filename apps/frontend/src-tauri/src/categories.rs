@@ -138,4 +138,63 @@ mod tests {
         assert_eq!(set(r#"{"monthlyLimit":50}"#).description, "Groceries");
         assert_eq!(set(r#"{"description":""}"#).description, "");
     }
+
+    fn input(name: &str, monthly_limit: f64) -> CreateCategoryInput {
+        CreateCategoryInput {
+            name: name.into(),
+            monthly_limit,
+            category_type: CategoryType::Expense,
+            description: String::new(),
+        }
+    }
+
+    #[test]
+    fn names_are_trimmed_and_required() {
+        let conn = open_in_memory().unwrap();
+        let food = create(&conn, input("  Food ", 0.0)).unwrap();
+        assert_eq!(food.name, "Food");
+        assert!(create(&conn, input("  ", 0.0)).is_err());
+        let blank = UpdateCategoryInput {
+            name: Some(" ".into()),
+            ..Default::default()
+        };
+        assert!(update(&conn, food.id, blank).is_err());
+        assert_eq!(get(&conn, food.id).unwrap().name, "Food");
+    }
+
+    #[test]
+    fn limits_are_stored_in_cents() {
+        let conn = open_in_memory().unwrap();
+        let food = create(&conn, input("Food", 19.999)).unwrap();
+        assert_eq!(food.monthly_limit, 20.0);
+        assert!(create(&conn, input("Bad", f64::NAN)).is_err());
+        assert!(create(&conn, input("Bad", f64::INFINITY)).is_err());
+    }
+
+    #[test]
+    fn lists_by_id_or_by_name_ignoring_case() {
+        let conn = open_in_memory().unwrap();
+        for name in ["rent", "Books", "apples"] {
+            create(&conn, input(name, 0.0)).unwrap();
+        }
+        let names = |list: Vec<Category>| list.into_iter().map(|c| c.name).collect::<Vec<_>>();
+        assert_eq!(names(list(&conn).unwrap()), ["rent", "Books", "apples"]);
+        assert_eq!(
+            names(list_by_name(&conn).unwrap()),
+            ["apples", "Books", "rent"]
+        );
+    }
+
+    #[test]
+    fn missing_categories_are_reported() {
+        let conn = open_in_memory().unwrap();
+        let food = create(&conn, input("Food", 0.0)).unwrap();
+        remove(&conn, food.id).unwrap();
+        assert!(matches!(get(&conn, food.id), Err(AppError::NotFound(_))));
+        assert!(matches!(remove(&conn, food.id), Err(AppError::NotFound(_))));
+        assert!(matches!(
+            update(&conn, food.id, UpdateCategoryInput::default()),
+            Err(AppError::NotFound(_))
+        ));
+    }
 }

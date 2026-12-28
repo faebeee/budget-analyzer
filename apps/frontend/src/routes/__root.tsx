@@ -7,9 +7,12 @@ import { AppTopbar } from "#/components/app-topbar";
 import { CommandCenter } from "#/components/command-center";
 import { CsvDropZone } from "#/components/csv-drop-zone";
 import { DemoBanner } from "#/components/demo-banner";
+import { RootErrorScreen } from "#/components/error-screen";
+import { ReportDialog } from "#/components/report-dialog";
 import { Toaster } from "#/components/ui/sonner";
 import { UnlockScreen } from "#/components/unlock-screen";
 import { useAutoBackup } from "#/hooks/use-auto-backup";
+import { useProblemNotices } from "#/hooks/use-problem-notices";
 import { useSettings } from "#/hooks/use-settings";
 import { useDatabaseStatus } from "#/hooks/use-vault";
 import { setCurrencyLabel } from "#/lib/format";
@@ -23,6 +26,7 @@ interface MyRouterContext {
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
 	component: RootComponent,
+	errorComponent: RootErrorScreen,
 });
 
 /**
@@ -56,6 +60,7 @@ function OpenDatabaseServices({ demo }: { demo: boolean }) {
 function RootComponent() {
 	const { data: status, isPending } = useDatabaseStatus();
 	useUpdateChecker();
+	useProblemNotices();
 	useDoneInsightsScope(status?.demo ?? false);
 
 	return (
@@ -72,6 +77,7 @@ function RootComponent() {
 			) : (
 				<UnlockScreen />
 			)}
+			<ReportDialog />
 			<Toaster />
 			{import.meta.env.DEV && (
 				<TanStackDevtools

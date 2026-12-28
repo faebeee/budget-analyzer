@@ -25,7 +25,7 @@ import {
 	useDeleteCategory,
 	useUpdateCategory,
 } from "#/hooks/use-categories";
-import { ApiError } from "#/lib/api-client";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrency } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
@@ -196,7 +196,7 @@ function CategoriesPage() {
 			}
 			setFormOpen(false);
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 
@@ -207,7 +207,7 @@ function CategoriesPage() {
 			toast.success(m.category_deleted());
 			setDeletingCategory(null);
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 

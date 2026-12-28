@@ -28,6 +28,9 @@ export interface PostgresImportResult {
 	transactions: number;
 }
 
+/** The user's answer when a file from an older version must be updated. */
+export type MigrationChoice = "backup" | "skipBackup";
+
 export const vaultApi = {
 	status: () => call<DatabaseStatus>("database_status"),
 	recentFiles: () => call<RecentFile[]>("list_recent_files"),
@@ -35,11 +38,23 @@ export const vaultApi = {
 		call<void>("forget_recent_file", { path }),
 	create: (path: string, password: string, remember: boolean) =>
 		call<DatabaseStatus>("create_database", { path, password, remember }),
-	/** `password: null` unlocks with the password saved in the OS keychain. */
-	open: (path: string, password: string | null, remember: boolean) =>
+	/**
+	 * `password: null` unlocks with the password saved in the OS keychain.
+	 * Without `migrate`, a file from an older version of the app is left alone
+	 * and fails with `migrationRequired`.
+	 */
+	open: (
+		path: string,
+		password: string | null,
+		remember: boolean,
+		migrate?: MigrationChoice,
+	) =>
 		call<DatabaseStatus>("open_database", {
-			input: { path, password, remember },
+			input: { path, password, remember, migrate },
 		}),
+	/** Where backups of this file go; also works while it is locked. */
+	backupFolder: (path: string) =>
+		call<string>("locate_backup_folder", { path }),
 	/** Opens sample data in memory, named in the given language. */
 	openDemo: (language: "en" | "de") =>
 		call<DatabaseStatus>("open_demo", { language }),

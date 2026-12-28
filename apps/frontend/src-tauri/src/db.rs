@@ -15,7 +15,8 @@ use crate::error::{AppError, AppResult};
 const APPLICATION_ID: i32 = 0x4255_4447;
 
 /// Schema migrations, applied in order; `PRAGMA user_version` stores how many
-/// have run. Append new entries; never edit existing ones.
+/// have run. Append new entries; never edit existing ones. Existing files are
+/// only migrated once the user confirms it (see `open_and_migrate`).
 const MIGRATIONS: &[&str] = &[
     r#"
 CREATE TABLE category (
@@ -131,7 +132,8 @@ fn configure(conn: &Connection) -> AppResult<()> {
     Ok(())
 }
 
-fn migrate(conn: &mut Connection) -> AppResult<()> {
+/// How many of `MIGRATIONS` have run. Fails for files from a newer app.
+fn applied_migrations(conn: &Connection) -> AppResult<usize> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let version = version as usize;
     if version > MIGRATIONS.len() {
@@ -139,12 +141,21 @@ fn migrate(conn: &mut Connection) -> AppResult<()> {
             "This database was created by a newer version of Budget Analyzer".into(),
         ));
     }
-    for (index, sql) in MIGRATIONS.iter().enumerate().skip(version) {
-        let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
-        tx.pragma_update(None, "user_version", (index + 1) as i64)?;
-        tx.commit()?;
+    Ok(version)
+}
+
+/// Runs the pending migrations in one transaction: all of them, or none.
+fn migrate(conn: &mut Connection) -> AppResult<()> {
+    let applied = applied_migrations(conn)?;
+    if applied == MIGRATIONS.len() {
+        return Ok(());
     }
+    let tx = conn.transaction()?;
+    for sql in &MIGRATIONS[applied..] {
+        tx.execute_batch(sql)?;
+    }
+    tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -168,10 +179,10 @@ pub fn create(path: &Path, password: &str) -> AppResult<Connection> {
 }
 
 /// Opens an existing encrypted database, returning `WrongPassword` if the key
-/// does not decrypt it (or it isn't one of our files).
-pub fn open(path: &Path, password: &str) -> AppResult<Connection> {
+/// does not decrypt it (or it isn't one of our files). Never migrates.
+fn unlock(path: &Path, password: &str) -> AppResult<Connection> {
     check_access(path, true)?;
-    let mut conn = Connection::open(path)?;
+    let conn = Connection::open(path)?;
     apply_key(&conn, password)?;
     // Reading the schema fails with SQLITE_NOTADB when the key is wrong.
     let check: Result<i64, _> =
@@ -184,7 +195,32 @@ pub fn open(path: &Path, password: &str) -> AppResult<Connection> {
         return Err(AppError::WrongPassword);
     }
     configure(&conn)?;
-    migrate(&mut conn)?;
+    Ok(conn)
+}
+
+/// Opens an existing database that is up to date. One from an older version
+/// of the app is left as it is and reported as `MigrationRequired`.
+pub fn open(path: &Path, password: &str) -> AppResult<Connection> {
+    let conn = unlock(path, password)?;
+    if applied_migrations(&conn)? < MIGRATIONS.len() {
+        return Err(AppError::MigrationRequired);
+    }
+    Ok(conn)
+}
+
+/// Opens a database and migrates it. Call it only after the user confirmed.
+/// `before` runs first if there is something to migrate, e.g. to make a
+/// backup; if it fails, the file stays as it is.
+pub fn open_and_migrate(
+    path: &Path,
+    password: &str,
+    before: impl FnOnce() -> AppResult<()>,
+) -> AppResult<Connection> {
+    let mut conn = unlock(path, password)?;
+    if applied_migrations(&conn)? < MIGRATIONS.len() {
+        before()?;
+        migrate(&mut conn)?;
+    }
     Ok(conn)
 }
 
@@ -206,7 +242,7 @@ pub fn open_in_memory() -> AppResult<Connection> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -290,6 +326,63 @@ mod tests {
         let categories = crate::categories::list(&conn).unwrap();
         assert_eq!(categories[0].name, "Food");
         assert_eq!(categories[0].description, "");
+    }
+
+    /// A file as the app left it when only the first 3 migrations existed.
+    pub(crate) fn create_old_file(path: &Path, password: &str) {
+        let conn = Connection::open(path).unwrap();
+        apply_key(&conn, password).unwrap();
+        configure(&conn).unwrap();
+        conn.pragma_update(None, "application_id", APPLICATION_ID)
+            .unwrap();
+        for sql in &MIGRATIONS[..3] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.execute(
+            "INSERT INTO category (name, monthly_limit_cents, type, created_at, updated_at)
+             VALUES ('Food', 1000, 'expense', 'x', 'x')",
+            [],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn old_files_are_only_migrated_on_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.sqlite");
+        let copy = dir.path().join("copy.sqlite");
+        create_old_file(&path, "correct horse");
+        let original = std::fs::read(&path).unwrap();
+
+        assert!(matches!(
+            open(&path, "correct horse"),
+            Err(AppError::MigrationRequired)
+        ));
+        // A wrong password is reported as such, not as an old file.
+        assert!(matches!(
+            open(&path, "wrong password"),
+            Err(AppError::WrongPassword)
+        ));
+        // Without the backup, there is no migration either.
+        let failed = open_and_migrate(&path, "correct horse", || {
+            Err(AppError::Other("disk full".into()))
+        });
+        assert!(failed.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+
+        let conn = open_and_migrate(&path, "correct horse", || {
+            std::fs::copy(&path, &copy)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(crate::categories::list(&conn).unwrap()[0].name, "Food");
+        drop(conn);
+        assert_eq!(std::fs::read(&copy).unwrap(), original);
+
+        // Up to date now: opens as usual and asks for no backup again.
+        drop(open(&path, "correct horse").unwrap());
+        open_and_migrate(&path, "correct horse", || panic!("nothing to migrate")).unwrap();
     }
 
     #[test]

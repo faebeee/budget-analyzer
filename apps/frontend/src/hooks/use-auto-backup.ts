@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { toast } from "sonner";
 import { backupsApi } from "#/api/backups";
 import { backupStatusQueryKey } from "#/hooks/use-backups";
+import { errorMessage, toastError } from "#/lib/error-toast";
 import { m } from "#/paraglide/messages";
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -27,12 +27,7 @@ export function useAutoBackup() {
 			} catch (error) {
 				if (reported || cancelled) return;
 				reported = true;
-				toast.error(
-					m.backup_auto_failed({
-						error: error instanceof Error ? error.message : String(error),
-					}),
-					{ duration: 15_000 },
-				);
+				toastError(error, m.backup_auto_failed({ error: errorMessage(error) }));
 			}
 		};
 		void run();

@@ -25,7 +25,7 @@ import {
 	useDeleteTransaction,
 	useTransactions,
 } from "#/hooks/use-transactions";
-import { ApiError } from "#/lib/api-client";
+import { toastError } from "#/lib/error-toast";
 import { formatCurrency, formatCurrencyRounded } from "#/lib/format";
 import { currentMonth, formatMonthLabel } from "#/lib/periods";
 import { cn } from "#/lib/utils";
@@ -141,7 +141,7 @@ function TransactionsPage() {
 			toast.success(m.transaction_created());
 			setFormOpen(false);
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 
@@ -152,7 +152,7 @@ function TransactionsPage() {
 			toast.success(m.transaction_deleted());
 			setDeleting(null);
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.message : String(error));
+			toastError(error);
 		}
 	};
 
