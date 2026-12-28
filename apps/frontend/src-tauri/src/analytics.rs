@@ -240,6 +240,7 @@ mod tests {
                 name: "Food".into(),
                 monthly_limit: 300.0,
                 category_type: CategoryType::Expense,
+                description: String::new(),
             },
         )
         .unwrap()
@@ -250,6 +251,7 @@ mod tests {
                 name: "Salary".into(),
                 monthly_limit: 5000.0,
                 category_type: CategoryType::Income,
+                description: String::new(),
             },
         )
         .unwrap()

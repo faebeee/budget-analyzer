@@ -43,9 +43,11 @@ export const importApi = {
 			content: await file.text(),
 			config,
 		}),
-	persist: async (file: File, config: ImportConfig) =>
+	/** `excluded` holds the positions of previewed transactions to leave out. */
+	persist: async (file: File, config: ImportConfig, excluded: number[]) =>
 		call<PersistResult>("import_persist", {
 			content: await file.text(),
 			config,
+			excluded,
 		}),
 };

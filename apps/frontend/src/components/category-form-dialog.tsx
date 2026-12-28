@@ -19,6 +19,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
+import { Textarea } from "#/components/ui/textarea";
 import { m } from "#/paraglide/messages";
 
 const categoryFormSchema = z.object({
@@ -27,6 +28,7 @@ const categoryFormSchema = z.object({
 		.number({ error: m.category_monthly_limit_invalid() })
 		.min(0, m.category_monthly_limit_invalid()),
 	type: z.enum(CategoryType),
+	description: z.string().trim(),
 });
 
 export type CategoryFormValues = z.infer<typeof categoryFormSchema>;
@@ -55,6 +57,7 @@ export function CategoryFormDialog({
 	const [name, setName] = useState("");
 	const [monthlyLimit, setMonthlyLimit] = useState("");
 	const [type, setType] = useState<CategoryType>(CategoryType.Expense);
+	const [description, setDescription] = useState("");
 	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	useEffect(() => {
@@ -64,6 +67,7 @@ export function CategoryFormDialog({
 				category ? String(category.monthlyLimit) : emptyValues.monthlyLimit,
 			);
 			setType(category?.type ?? emptyValues.type);
+			setDescription(category?.description ?? "");
 			setErrors({});
 		}
 	}, [open, category]);
@@ -75,6 +79,7 @@ export function CategoryFormDialog({
 			name,
 			monthlyLimit: Number(monthlyLimit),
 			type,
+			description,
 		});
 
 		if (!result.success) {
@@ -156,6 +161,17 @@ export function CategoryFormDialog({
 									</SelectItem>
 								</SelectContent>
 							</Select>
+						</div>
+
+						<div className="grid gap-2">
+							<Label htmlFor="category-description">
+								{m.category_description()}
+							</Label>
+							<Textarea
+								id="category-description"
+								value={description}
+								onChange={(event) => setDescription(event.target.value)}
+							/>
 						</div>
 					</div>
 

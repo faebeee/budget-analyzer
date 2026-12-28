@@ -6,7 +6,8 @@ use crate::models::{
     from_cents, to_cents, Category, CategoryType, CreateCategoryInput, UpdateCategoryInput,
 };
 
-pub const COLUMNS: &str = "id, name, monthly_limit_cents, type, created_at, updated_at";
+pub const COLUMNS: &str =
+    "id, name, monthly_limit_cents, type, created_at, updated_at, description";
 
 /// Maps a row selected with `COLUMNS` (starting at `offset`).
 pub fn from_row(row: &Row, offset: usize) -> rusqlite::Result<Category> {
@@ -18,6 +19,7 @@ pub fn from_row(row: &Row, offset: usize) -> rusqlite::Result<Category> {
         category_type: CategoryType::parse(&type_str).unwrap_or(CategoryType::Expense),
         created_at: row.get(offset + 4)?,
         updated_at: row.get(offset + 5)?,
+        description: row.get(offset + 6)?,
     })
 }
 
@@ -65,9 +67,15 @@ pub fn create(conn: &Connection, input: CreateCategoryInput) -> AppResult<Catego
     let limit = validate_limit(input.monthly_limit)?;
     let now = now_storage();
     conn.execute(
-        "INSERT INTO category (name, monthly_limit_cents, type, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?4)",
-        params![name, to_cents(limit), input.category_type.as_str(), now],
+        "INSERT INTO category (name, monthly_limit_cents, type, description, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![
+            name,
+            to_cents(limit),
+            input.category_type.as_str(),
+            input.description.trim(),
+            now
+        ],
     )?;
     get(conn, conn.last_insert_rowid())
 }
@@ -83,13 +91,18 @@ pub fn update(conn: &Connection, id: i64, input: UpdateCategoryInput) -> AppResu
     if let Some(category_type) = input.category_type {
         category.category_type = category_type;
     }
+    if let Some(description) = input.description {
+        category.description = description.trim().to_string();
+    }
     conn.execute(
-        "UPDATE category SET name = ?1, monthly_limit_cents = ?2, type = ?3, updated_at = ?4
-         WHERE id = ?5",
+        "UPDATE category SET name = ?1, monthly_limit_cents = ?2, type = ?3, description = ?4,
+           updated_at = ?5
+         WHERE id = ?6",
         params![
             category.name,
             to_cents(category.monthly_limit),
             category.category_type.as_str(),
+            category.description,
             now_storage(),
             id
         ],
@@ -102,4 +115,27 @@ pub fn remove(conn: &Connection, id: i64) -> AppResult<Category> {
     let category = get(conn, id)?;
     conn.execute("DELETE FROM category WHERE id = ?1", [id])?;
     Ok(category)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::open_in_memory;
+
+    #[test]
+    fn description_is_optional_and_can_be_changed_and_cleared() {
+        let conn = open_in_memory().unwrap();
+        let input = serde_json::from_str(r#"{"name":"Food","monthlyLimit":100,"type":"expense"}"#);
+        let food = create(&conn, input.unwrap()).unwrap();
+        assert_eq!(food.description, "");
+
+        let set = |json: &str| update(&conn, food.id, serde_json::from_str(json).unwrap()).unwrap();
+        assert_eq!(
+            set(r#"{"description":" Groceries "}"#).description,
+            "Groceries"
+        );
+        // Other edits leave it alone.
+        assert_eq!(set(r#"{"monthlyLimit":50}"#).description, "Groceries");
+        assert_eq!(set(r#"{"description":""}"#).description, "");
+    }
 }

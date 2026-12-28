@@ -63,6 +63,9 @@ CREATE TABLE goal (
 
 CREATE INDEX idx_goal_category ON goal (category_id);
 "#,
+    r#"
+ALTER TABLE category ADD COLUMN description TEXT NOT NULL DEFAULT '';
+"#,
 ];
 
 pub(crate) fn is_permission_denied(error: &std::io::Error) -> bool {
@@ -267,6 +270,26 @@ mod tests {
             .query_row("SELECT name FROM category", [], |r| r.get(0))
             .unwrap();
         assert_eq!(name, "Food");
+    }
+
+    #[test]
+    fn existing_categories_get_an_empty_description() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..3] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.execute(
+            "INSERT INTO category (name, monthly_limit_cents, type, created_at, updated_at)
+             VALUES ('Food', 1000, 'expense', 'x', 'x')",
+            [],
+        )
+        .unwrap();
+
+        migrate(&mut conn).unwrap();
+        let categories = crate::categories::list(&conn).unwrap();
+        assert_eq!(categories[0].name, "Food");
+        assert_eq!(categories[0].description, "");
     }
 
     #[test]

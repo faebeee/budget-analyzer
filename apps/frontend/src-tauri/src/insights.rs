@@ -665,6 +665,7 @@ mod tests {
                 name: name.into(),
                 monthly_limit: 0.0,
                 category_type: CategoryType::Expense,
+                description: String::new(),
             },
         )
         .unwrap()

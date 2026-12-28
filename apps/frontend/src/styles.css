@@ -50,6 +50,11 @@
   --net: oklch(0.5 0.17 265);
   --caution: oklch(0.72 0.15 70);
   --track: oklch(0.94 0.008 150);
+  /* Budget bars: the same meaning in every theme, so themes leave these be. */
+  --budget-available: oklch(0.58 0.18 255);
+  --budget-met: oklch(0.6 0.15 150);
+  --budget-over: oklch(0.74 0.17 60);
+  --budget-exceeded: oklch(0.58 0.21 27);
   --chart-1: oklch(0.55 0.11 170);
   --chart-2: oklch(0.55 0.16 265);
   --chart-3: oklch(0.74 0.15 72);
@@ -90,6 +95,10 @@
   --net: oklch(0.74 0.12 265);
   --caution: oklch(0.81 0.14 78);
   --track: oklch(0.27 0.01 160);
+  --budget-available: oklch(0.68 0.16 255);
+  --budget-met: oklch(0.76 0.17 150);
+  --budget-over: oklch(0.79 0.16 65);
+  --budget-exceeded: oklch(0.65 0.21 27);
   --chart-1: oklch(0.74 0.12 168);
   --chart-2: oklch(0.72 0.13 265);
   --chart-3: oklch(0.82 0.14 78);

@@ -411,8 +411,9 @@ pub fn import_persist(
     vault: State<Vault>,
     content: String,
     config: ImportConfig,
+    excluded: Vec<usize>,
 ) -> AppResult<PersistResult> {
-    vault.with_conn(|c| csv_import::persist(c, &content, &config))
+    vault.with_conn(|c| csv_import::persist(c, &content, &config, &excluded))
 }
 
 // ---------------------------------------------------------------------------

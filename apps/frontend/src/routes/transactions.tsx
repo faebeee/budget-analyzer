@@ -1,11 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Plus, Search, Trash2, X } from "lucide-react";
 import { type CSSProperties, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import type { Transaction } from "#/api/transactions";
 import { AnimatedNumber } from "#/components/animated-number";
+import { ClickableRow, RowButton } from "#/components/clickable-row";
 import { DeleteTransactionDialog } from "#/components/delete-transaction-dialog";
+import { EditTransactionDialog } from "#/components/edit-transaction-dialog";
 import { Notice, Page, PeriodBody } from "#/components/page";
 import { PageSkeleton } from "#/components/page-skeleton";
 import { PeriodStepper } from "#/components/period-stepper";
@@ -22,7 +24,6 @@ import {
 	useCreateTransaction,
 	useDeleteTransaction,
 	useTransactions,
-	useUpdateTransaction,
 } from "#/hooks/use-transactions";
 import { ApiError } from "#/lib/api-client";
 import { formatCurrency, formatCurrencyRounded } from "#/lib/format";
@@ -83,7 +84,6 @@ function TransactionsPage() {
 	const { data: months } = useAvailableMonths();
 	const { data: transactions, isLoading, isError } = useTransactions(month);
 	const createTransaction = useCreateTransaction();
-	const updateTransaction = useUpdateTransaction();
 	const deleteTransaction = useDeleteTransaction();
 
 	const [formOpen, setFormOpen] = useState(false);
@@ -92,7 +92,6 @@ function TransactionsPage() {
 
 	useEffect(() => {
 		if (!openNew) return;
-		setEditing(null);
 		setFormOpen(true);
 		navigate({
 			to: "/transactions",
@@ -136,29 +135,10 @@ function TransactionsPage() {
 			search: { month, uncategorized: value || undefined },
 		});
 
-	const openCreate = () => {
-		setEditing(null);
-		setFormOpen(true);
-	};
-
 	const handleSubmit = async (values: TransactionFormValues) => {
 		try {
-			const input = {
-				date: values.date,
-				description: values.description,
-				amount: values.amount,
-				isYearly: values.isYearly,
-				...(values.categoryId !== null
-					? { categoryId: values.categoryId }
-					: {}),
-			};
-			if (editing) {
-				await updateTransaction.mutateAsync({ id: editing.id, input });
-				toast.success(m.transaction_updated());
-			} else {
-				await createTransaction.mutateAsync(input);
-				toast.success(m.transaction_created());
-			}
+			await createTransaction.mutateAsync(values);
+			toast.success(m.transaction_created());
 			setFormOpen(false);
 		} catch (error) {
 			toast.error(error instanceof ApiError ? error.message : String(error));
@@ -199,7 +179,10 @@ function TransactionsPage() {
 						onChange={setMonth}
 						label={m.transactions_month()}
 					/>
-					<Button onClick={openCreate} className="min-h-11 rounded-full px-5">
+					<Button
+						onClick={() => setFormOpen(true)}
+						className="min-h-11 rounded-full px-5"
+					>
 						<Plus />
 						{m.transactions_add()}
 					</Button>
@@ -304,10 +287,7 @@ function TransactionsPage() {
 									out={group.out}
 									share={Math.abs(group.out) / biggestDay}
 									index={index + 3}
-									onEdit={(t) => {
-										setEditing(t);
-										setFormOpen(true);
-									}}
+									onEdit={setEditing}
 									onDelete={setDeleting}
 								/>
 							))
@@ -319,11 +299,12 @@ function TransactionsPage() {
 			<TransactionFormDialog
 				open={formOpen}
 				onOpenChange={setFormOpen}
-				transaction={editing}
 				onSubmit={handleSubmit}
-				isSubmitting={
-					createTransaction.isPending || updateTransaction.isPending
-				}
+				isSubmitting={createTransaction.isPending}
+			/>
+			<EditTransactionDialog
+				transaction={editing}
+				onClose={() => setEditing(null)}
 			/>
 			<DeleteTransactionDialog
 				open={Boolean(deleting)}
@@ -479,31 +460,33 @@ function DayGroup({
 					</>
 				)}
 			</div>
-			<div className="overflow-x-auto rounded-[calc(var(--radius)*2.2)] border bg-card">
-				<table className="w-full min-w-[40rem] border-separate border-spacing-0 text-[0.9375rem]">
+			{/* Every day is its own table: fixed column widths keep them all on one
+			    grid, and the description takes the rest and wraps. */}
+			<div className="@container overflow-hidden rounded-[calc(var(--radius)*2.2)] border bg-card">
+				<table className="w-full table-fixed border-separate border-spacing-0 text-[0.9375rem]">
 					<thead>
 						<tr className="text-xs text-muted-foreground">
 							<th
 								scope="col"
-								className="w-[42%] border-b px-5 pt-3.5 pb-2.5 text-left font-medium"
+								className="border-b px-5 pt-3.5 pb-2.5 text-left font-medium"
 							>
 								{m.transaction_description()}
 							</th>
 							<th
 								scope="col"
-								className="w-[26%] border-b px-3 pt-3.5 pb-2.5 text-left font-medium"
+								className="w-36 border-b @3xl:w-56 px-3 pt-3.5 pb-2.5 text-left font-medium"
 							>
 								{m.transaction_category()}
 							</th>
 							<th
 								scope="col"
-								className="w-[16%] border-b px-3 pt-3.5 pb-2.5 text-right font-medium"
+								className="w-36 border-b px-3 @3xl:w-44 pt-3.5 pb-2.5 text-right font-medium"
 							>
 								{m.transaction_amount()}
 							</th>
 							<th
 								scope="col"
-								className="w-[16%] border-b px-5 pt-3.5 pb-2.5 text-right font-medium"
+								className="w-20 border-b px-5 pt-3.5 pb-2.5 text-right font-medium"
 							>
 								<span className="sr-only">{m.category_actions()}</span>
 							</th>
@@ -514,19 +497,17 @@ function DayGroup({
 							const last = row === items.length - 1;
 							const cell = cn("px-3 py-3", !last && "border-b");
 							return (
-								<tr
+								<ClickableRow
 									key={t.id}
-									className={cn(
-										"transition-colors hover:bg-muted/50",
-										t.category === null && "bg-expense/[0.07]",
-									)}
+									onActivate={() => onEdit(t)}
+									className={cn(t.category === null && "bg-expense/[0.07]")}
 								>
 									<td className={cn(cell, "px-5")}>
 										<div className="flex items-center gap-3">
 											<span
 												aria-hidden="true"
 												className={cn(
-													"grid size-10 shrink-0 place-items-center rounded-[calc(var(--radius)*1.1)] font-bold",
+													"hidden size-10 shrink-0 place-items-center rounded-[calc(var(--radius)*1.1)] font-bold @3xl:grid",
 													t.category === null
 														? "border border-dashed border-expense text-expense"
 														: t.amount < 0
@@ -537,7 +518,13 @@ function DayGroup({
 												{t.description.trim().charAt(0).toUpperCase()}
 											</span>
 											<div className="min-w-0">
-												<p className="truncate font-medium">{t.description}</p>
+												<RowButton
+													aria-haspopup="dialog"
+													className="block font-medium"
+													onClick={() => onEdit(t)}
+												>
+													{t.description}
+												</RowButton>
 												{t.isYearly && (
 													<span className="mt-0.5 inline-block rounded-full bg-net/10 px-2 py-0.5 text-xs font-medium text-net">
 														{m.transactions_yearly_badge()}
@@ -562,21 +549,13 @@ function DayGroup({
 										<Button
 											variant="ghost"
 											size="icon"
-											aria-label={m.transaction_edit()}
-											onClick={() => onEdit(t)}
-										>
-											<Pencil className="size-4" />
-										</Button>
-										<Button
-											variant="ghost"
-											size="icon"
 											aria-label={m.category_delete()}
 											onClick={() => onDelete(t)}
 										>
 											<Trash2 className="size-4" />
 										</Button>
 									</td>
-								</tr>
+								</ClickableRow>
 							);
 						})}
 					</tbody>

@@ -1,7 +1,7 @@
 //! Bank CSV import: parse with a user-provided column mapping, preview, and
 //! persist while skipping duplicates.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -269,23 +269,31 @@ pub fn preview(conn: &Connection, content: &str, config: &ImportConfig) -> AppRe
 }
 
 /// Parses and stores the CSV, skipping rows that are already in the database
-/// (see `mark_duplicates`). Runs in a single SQL transaction.
+/// (see `mark_duplicates`) and those the user removed from the preview:
+/// `excluded` holds their positions in the previewed transactions. Runs in a
+/// single SQL transaction.
 pub fn persist(
     conn: &mut Connection,
     content: &str,
     config: &ImportConfig,
+    excluded: &[usize],
 ) -> AppResult<PersistResult> {
     let ImportResult {
         transactions: mut parsed,
         skipped_rows,
     } = parse(content, config)?;
+    let excluded: HashSet<usize> = excluded.iter().copied().collect();
     let tx = conn.transaction()?;
+    // Before leaving anything out, so the marks match the preview.
     mark_duplicates(&tx, &mut parsed)?;
     let mut created = 0;
     let mut duplicates = 0;
-    for t in parsed {
+    for (index, t) in parsed.into_iter().enumerate() {
         if t.duplicate {
             duplicates += 1;
+            continue;
+        }
+        if excluded.contains(&index) {
             continue;
         }
         let date = storage_date(&t.date)?;
@@ -348,9 +356,9 @@ mod tests {
     #[test]
     fn persist_skips_duplicates() {
         let mut conn = open_in_memory().unwrap();
-        let first = persist(&mut conn, CSV, &config()).unwrap();
+        let first = persist(&mut conn, CSV, &config(), &[]).unwrap();
         assert_eq!((first.created, first.duplicates), (2, 0));
-        let second = persist(&mut conn, CSV, &config()).unwrap();
+        let second = persist(&mut conn, CSV, &config(), &[]).unwrap();
         assert_eq!((second.created, second.duplicates), (0, 2));
     }
 
@@ -360,7 +368,7 @@ mod tests {
         let csv = "x\nx\nDatum;Text;Gutschrift;Belastung\n03.02.2026;Coffee;;-4,50\n03.02.2026;Coffee;;-4,50\n";
         let preview_first = preview(&conn, csv, &config()).unwrap();
         assert!(preview_first.transactions.iter().all(|t| !t.duplicate));
-        let first = persist(&mut conn, csv, &config()).unwrap();
+        let first = persist(&mut conn, csv, &config(), &[]).unwrap();
         assert_eq!((first.created, first.duplicates), (2, 0));
 
         let preview_again = preview(&conn, csv, &config()).unwrap();
@@ -374,8 +382,31 @@ mod tests {
             .map(|t| t.duplicate)
             .collect();
         assert_eq!(marks, vec![true, true, false]);
-        let third = persist(&mut conn, &more, &config()).unwrap();
+        let third = persist(&mut conn, &more, &config(), &[]).unwrap();
         assert_eq!((third.created, third.duplicates), (1, 2));
+    }
+
+    #[test]
+    fn persist_leaves_out_excluded_rows() {
+        let mut conn = open_in_memory().unwrap();
+        let first = persist(&mut conn, CSV, &config(), &[0]).unwrap();
+        assert_eq!((first.created, first.duplicates), (1, 0));
+        // The removed row wasn't stored, so it is still new.
+        let marks: Vec<bool> = preview(&conn, CSV, &config())
+            .unwrap()
+            .transactions
+            .iter()
+            .map(|t| t.duplicate)
+            .collect();
+        assert_eq!(marks, vec![false, true]);
+    }
+
+    #[test]
+    fn excluding_one_of_two_identical_rows_keeps_the_other() {
+        let mut conn = open_in_memory().unwrap();
+        let csv = "x\nx\nDatum;Text;Gutschrift;Belastung\n03.02.2026;Coffee;;-4,50\n03.02.2026;Coffee;;-4,50\n";
+        let result = persist(&mut conn, csv, &config(), &[1]).unwrap();
+        assert_eq!((result.created, result.duplicates), (1, 0));
     }
 
     #[test]

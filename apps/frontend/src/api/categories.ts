@@ -12,6 +12,8 @@ export interface Category {
 	name: string;
 	monthlyLimit: number;
 	type: CategoryType;
+	/** Empty if there is none. */
+	description: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -20,6 +22,7 @@ export interface CreateCategoryInput {
 	name: string;
 	monthlyLimit: number;
 	type: CategoryType;
+	description?: string;
 }
 
 export type UpdateCategoryInput = Partial<CreateCategoryInput>;

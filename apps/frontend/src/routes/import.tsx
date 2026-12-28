@@ -1,7 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useTable } from "@tanstack/react-table";
-import { AlertTriangle, Database, FileUp, Upload } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import {
+	AlertTriangle,
+	Database,
+	FileUp,
+	Undo2,
+	Upload,
+	X,
+} from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { ImportConfig, ParsedTransaction, SkippedRow } from "#/api/import";
 import {
@@ -133,7 +140,10 @@ function buildConfig(
 	};
 }
 
-const previewColumns: DataTableColumnDef<ParsedTransaction, unknown>[] = [
+/** A previewed transaction and its position in the parsed file. */
+type PreviewRow = ParsedTransaction & { index: number };
+
+const previewColumns: DataTableColumnDef<PreviewRow, unknown>[] = [
 	{
 		id: "status",
 		accessorKey: "duplicate",
@@ -293,6 +303,8 @@ function ImportPage() {
 	);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [dragging, setDragging] = useState(false);
+	/** Positions of the previewed transactions the user removed. */
+	const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
 	const mapping: Mapping = {
 		delimiter,
 		headerRowIndex,
@@ -332,6 +344,7 @@ function ImportPage() {
 			return;
 		}
 
+		setRemoved(new Set());
 		try {
 			await preview.mutateAsync({ file: chosen, config });
 			saveMapping(mapping);
@@ -371,10 +384,15 @@ function ImportPage() {
 	}, []);
 
 	const handlePersist = async () => {
-		if (!file || !config) return;
+		// Import what was previewed, even if the mapping was edited since:
+		// removed rows are identified by their position in that preview.
+		if (!preview.data || !preview.variables) return;
 
 		try {
-			const result = await persist.mutateAsync({ file, config });
+			const result = await persist.mutateAsync({
+				...preview.variables,
+				excluded: [...removed],
+			});
 			toast.success(
 				m.import_persist_success({
 					created: String(result.created),
@@ -399,14 +417,61 @@ function ImportPage() {
 	};
 
 	const result = preview.data;
-	const newCount = result?.transactions.filter((t) => !t.duplicate).length ?? 0;
-	const duplicateCount = (result?.transactions.length ?? 0) - newCount;
+	const previewRows = useMemo<PreviewRow[]>(
+		() =>
+			(result?.transactions ?? [])
+				.map((transaction, index) => ({ ...transaction, index }))
+				.filter((row) => !removed.has(row.index)),
+		[result, removed],
+	);
+	const newCount = previewRows.filter((row) => !row.duplicate).length;
+	const duplicateCount = previewRows.length - newCount;
 	const canPersist = newCount > 0 && !persist.isPending;
+
+	const isPersisting = persist.isPending;
+	const columns = useMemo<DataTableColumnDef<PreviewRow, unknown>[]>(
+		() => [
+			...previewColumns,
+			{
+				id: "remove",
+				header: () => <DataTableHead style={{ width: 64 }} />,
+				size: 64,
+				cell: (info) => {
+					const { index, description, duplicate } = info.row.original;
+					const label = m.import_remove_row({ description });
+					return (
+						<DataTableCell
+							className="text-right"
+							style={{ width: info.column.getSize() }}
+						>
+							{/* Already imported rows are skipped anyway. */}
+							{!duplicate && (
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-sm"
+									aria-label={label}
+									title={label}
+									disabled={isPersisting}
+									onClick={() =>
+										setRemoved((current) => new Set(current).add(index))
+									}
+								>
+									<X />
+								</Button>
+							)}
+						</DataTableCell>
+					);
+				},
+			},
+		],
+		[isPersisting],
+	);
 
 	const previewTable = useTable({
 		features: dataTableFeatures,
-		data: result?.transactions ?? [],
-		columns: previewColumns,
+		data: previewRows,
+		columns,
 	});
 
 	const skippedTable = useTable({
@@ -634,7 +699,7 @@ function ImportPage() {
 						)}
 					</CardContent>
 					{result.transactions.length > 0 && (
-						<CardContent className="border-t pt-6">
+						<CardContent className="flex flex-wrap items-center gap-3 border-t pt-6">
 							<Button
 								onClick={handlePersist}
 								disabled={!canPersist}
@@ -645,6 +710,17 @@ function ImportPage() {
 									? m.import_persist_new({ count: newCount })
 									: m.import_nothing_new()}
 							</Button>
+							{removed.size > 0 && (
+								<Button
+									type="button"
+									variant="outline"
+									disabled={isPersisting}
+									onClick={() => setRemoved(new Set())}
+								>
+									<Undo2 />
+									{m.import_restore_removed({ count: removed.size })}
+								</Button>
+							)}
 						</CardContent>
 					)}
 				</Card>

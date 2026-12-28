@@ -1,12 +1,14 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { type CSSProperties, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
+import { type CSSProperties, Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { type Category, CategoryType } from "#/api/categories";
 import { type Transaction, transactionsApi } from "#/api/transactions";
 import { AnimatedNumber } from "#/components/animated-number";
+import { ClickableRow, RowButton } from "#/components/clickable-row";
+import { EditTransactionDialog } from "#/components/edit-transaction-dialog";
 import { Notice, Page, PeriodBody } from "#/components/page";
 import { PageSkeleton } from "#/components/page-skeleton";
 import { Tile, TileHeader } from "#/components/tile";
@@ -17,6 +19,7 @@ import { useCategories, useUpdateCategory } from "#/hooks/use-categories";
 import { transactionsQueryKey } from "#/hooks/use-transactions";
 import { ApiError } from "#/lib/api-client";
 import { formatCurrency, formatCurrencyRounded } from "#/lib/format";
+import { formatShortDate } from "#/lib/insights";
 import {
 	currentMonth,
 	formatMonthLabel,
@@ -245,6 +248,11 @@ function CategoryTiles({
 							>
 								{category.name}
 							</h1>
+							{category.description && (
+								<p className="mt-2 max-w-[62ch] text-[0.9375rem] leading-relaxed whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
+									{category.description}
+								</p>
+							)}
 							<AnimatedNumber
 								value={spent}
 								format={formatCurrencyRounded}
@@ -506,97 +514,159 @@ function LimitTile({
 }
 
 function Merchants({ transactions }: { transactions: Transaction[] }) {
+	const [editing, setEditing] = useState<Transaction | null>(null);
+	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 	const rows = useMemo(() => {
 		const groups = new Map<
 			string,
-			{ name: string; visits: number; total: number }
+			{ key: string; name: string; items: Transaction[]; total: number }
 		>();
 		for (const t of transactions) {
 			const key = merchantKey(t.description) || t.description;
 			const group = groups.get(key) ?? {
+				key,
 				name: t.description,
-				visits: 0,
+				items: [],
 				total: 0,
 			};
-			group.visits += 1;
+			group.items.push(t);
 			group.total += Math.abs(t.amount);
 			groups.set(key, group);
 		}
 		return [...groups.values()].sort((a, b) => b.total - a.total).slice(0, 8);
 	}, [transactions]);
 	const total = rows.reduce((s, r) => s + r.total, 0);
-	const visits = rows.reduce((s, r) => s + r.visits, 0);
+	const visits = rows.reduce((s, r) => s + r.items.length, 0);
+
+	const toggle = (key: string) =>
+		setExpanded((current) => {
+			const next = new Set(current);
+			if (!next.delete(key)) next.add(key);
+			return next;
+		});
 
 	if (rows.length === 0) {
 		return <Notice>{m.category_merchants_empty()}</Notice>;
 	}
 
 	return (
-		<div className="overflow-x-auto">
-			<table className="w-full min-w-[28rem] border-separate border-spacing-0 text-[0.9375rem]">
+		// Fixed columns, so long descriptions wrap instead of widening the table.
+		<div className="@container">
+			<table className="w-full table-fixed border-separate border-spacing-0 text-[0.9375rem]">
 				<thead>
 					<tr className="text-xs text-muted-foreground">
-						<th
-							scope="col"
-							className="w-[40%] border-b py-2.5 text-left font-medium"
-						>
+						<th scope="col" className="border-b py-2.5 text-left font-medium">
 							{m.category_merchant()}
 						</th>
 						<th
 							scope="col"
-							className="w-[12%] border-b py-2.5 text-right font-medium"
+							className="w-16 border-b py-2.5 text-right font-medium"
 						>
 							{m.category_visits()}
 						</th>
 						<th
 							scope="col"
-							className="w-[30%] border-b py-2.5 pl-5 text-left font-medium"
+							className="w-24 border-b @lg:w-[30%] py-2.5 pl-5 text-left font-medium"
 						>
 							{m.category_share()}
 						</th>
 						<th
 							scope="col"
-							className="w-[18%] border-b py-2.5 text-right font-medium"
+							className="w-32 border-b py-2.5 text-right font-medium"
 						>
 							{m.transaction_amount()}
 						</th>
 					</tr>
 				</thead>
 				<tbody>
-					{rows.map((row, index) => (
-						<tr key={row.name}>
-							<th scope="row" className="border-b py-3 text-left font-medium">
-								<span className="flex items-center gap-3">
-									<span
-										aria-hidden="true"
-										className="grid size-9 shrink-0 place-items-center rounded-[var(--radius)] bg-expense text-sm font-bold text-background"
+					{rows.map((row, index) => {
+						// One visit opens its transaction, several unfold first.
+						const single = row.items.length === 1 ? row.items[0] : null;
+						const open = !single && expanded.has(row.key);
+						const activate = () =>
+							single ? setEditing(single) : toggle(row.key);
+						return (
+							<Fragment key={row.key}>
+								<ClickableRow onActivate={activate}>
+									<th
+										scope="row"
+										className="border-b py-3 text-left font-medium"
 									>
-										{row.name.trim().charAt(0).toUpperCase()}
-									</span>
-									<span className="truncate">{row.name}</span>
-								</span>
-							</th>
-							<td className="font-figures border-b py-3 text-right text-muted-foreground">
-								{row.visits}
-							</td>
-							<td className="border-b py-3 pl-5">
-								<span className="block h-2.5 overflow-hidden rounded-full bg-track">
-									<span
-										className="bar-grow block h-full rounded-full bg-expense"
-										style={
-											{
-												"--i": index,
-												width: `${(row.total / total) * 100}%`,
-											} as CSSProperties
-										}
-									/>
-								</span>
-							</td>
-							<td className="font-figures border-b py-3 text-right font-semibold">
-								{formatCurrency(row.total)}
-							</td>
-						</tr>
-					))}
+										<span className="flex items-center gap-3">
+											<span
+												aria-hidden="true"
+												className="hidden size-9 shrink-0 place-items-center rounded-[var(--radius)] bg-expense text-sm font-bold text-background @lg:grid"
+											>
+												{row.name.trim().charAt(0).toUpperCase()}
+											</span>
+											<RowButton
+												className="min-w-0"
+												aria-haspopup={single ? "dialog" : undefined}
+												aria-expanded={single ? undefined : open}
+												onClick={activate}
+											>
+												{row.name}
+											</RowButton>
+											{!single && (
+												<ChevronDown
+													aria-hidden="true"
+													className={cn(
+														"size-4 shrink-0 text-muted-foreground transition-transform",
+														open && "rotate-180",
+													)}
+												/>
+											)}
+										</span>
+									</th>
+									<td className="font-figures border-b py-3 text-right text-muted-foreground">
+										{row.items.length}
+									</td>
+									<td className="border-b py-3 pl-5">
+										<span className="block h-2.5 overflow-hidden rounded-full bg-track">
+											<span
+												className="bar-grow block h-full rounded-full bg-expense"
+												style={
+													{
+														"--i": index,
+														width: `${(row.total / total) * 100}%`,
+													} as CSSProperties
+												}
+											/>
+										</span>
+									</td>
+									<td className="font-figures border-b py-3 text-right font-semibold">
+										{formatCurrency(row.total)}
+									</td>
+								</ClickableRow>
+								{open &&
+									row.items.map((t) => (
+										<ClickableRow
+											key={t.id}
+											onActivate={() => setEditing(t)}
+											className="bg-muted/40 text-sm"
+										>
+											<td colSpan={3} className="border-b py-2.5 pr-5 pl-3">
+												<span className="flex gap-3">
+													<span className="w-14 shrink-0 text-muted-foreground">
+														{formatShortDate(t.date)}
+													</span>
+													<RowButton
+														className="min-w-0"
+														aria-haspopup="dialog"
+														onClick={() => setEditing(t)}
+													>
+														{t.description}
+													</RowButton>
+												</span>
+											</td>
+											<td className="font-figures border-b py-2.5 text-right">
+												{formatCurrency(Math.abs(t.amount))}
+											</td>
+										</ClickableRow>
+									))}
+							</Fragment>
+						);
+					})}
 				</tbody>
 				<tfoot>
 					<tr>
@@ -613,6 +683,10 @@ function Merchants({ transactions }: { transactions: Transaction[] }) {
 					</tr>
 				</tfoot>
 			</table>
+			<EditTransactionDialog
+				transaction={editing}
+				onClose={() => setEditing(null)}
+			/>
 		</div>
 	);
 }

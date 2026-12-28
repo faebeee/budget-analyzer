@@ -10,6 +10,8 @@ import {
 import { z } from "zod";
 import type { Transaction, TransactionSearch } from "#/api/transactions";
 import { AnimatedNumber } from "#/components/animated-number";
+import { ClickableRow, RowButton } from "#/components/clickable-row";
+import { EditTransactionDialog } from "#/components/edit-transaction-dialog";
 import { Notice, Page } from "#/components/page";
 import { PageSkeleton } from "#/components/page-skeleton";
 import { Tile } from "#/components/tile";
@@ -135,6 +137,8 @@ function SearchPage() {
 	);
 	const filtered = hasFilters(params);
 
+	const [editing, setEditing] = useState<Transaction | null>(null);
+
 	return (
 		<Page>
 			<header className="rise-in flex flex-col gap-1.5 pb-6">
@@ -193,7 +197,7 @@ function SearchPage() {
 							</Notice>
 						) : (
 							<>
-								<Results transactions={data.transactions} />
+								<Results transactions={data.transactions} onEdit={setEditing} />
 								{data.total > data.transactions.length && (
 									<p className="text-center text-sm text-muted-foreground">
 										{m.search_more({
@@ -207,6 +211,11 @@ function SearchPage() {
 					</div>
 				)}
 			</div>
+
+			<EditTransactionDialog
+				transaction={editing}
+				onClose={() => setEditing(null)}
+			/>
 		</Page>
 	);
 }
@@ -470,7 +479,13 @@ function Totals({
 }
 
 /** Matches grouped by month, newest first, each linking to its month. */
-function Results({ transactions }: { transactions: Transaction[] }) {
+function Results({
+	transactions,
+	onEdit,
+}: {
+	transactions: Transaction[];
+	onEdit: (transaction: Transaction) => void;
+}) {
 	const months = new Map<string, Transaction[]>();
 	for (const t of transactions) {
 		const month = t.date.slice(0, 7);
@@ -526,10 +541,10 @@ function Results({ transactions }: { transactions: Transaction[] }) {
 											row < items.length - 1 && "border-b",
 										);
 										return (
-											<tr
+											<ClickableRow
 												key={t.id}
+												onActivate={() => onEdit(t)}
 												className={cn(
-													"transition-colors hover:bg-muted/50",
 													t.category === null && "bg-expense/[0.07]",
 												)}
 											>
@@ -547,7 +562,12 @@ function Results({ transactions }: { transactions: Transaction[] }) {
 														"font-medium [overflow-wrap:anywhere]",
 													)}
 												>
-													{t.description}
+													<RowButton
+														aria-haspopup="dialog"
+														onClick={() => onEdit(t)}
+													>
+														{t.description}
+													</RowButton>
 												</td>
 												<td className={cn(cell, "w-[26%]")}>
 													<TransactionCategoryCell transaction={t} />
@@ -561,7 +581,7 @@ function Results({ transactions }: { transactions: Transaction[] }) {
 												>
 													{formatCurrency(t.amount)}
 												</td>
-											</tr>
+											</ClickableRow>
 										);
 									})}
 								</tbody>

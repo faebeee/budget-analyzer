@@ -20,7 +20,8 @@ const SUGGESTION_CANDIDATE_LIMIT: usize = 5;
 
 const SELECT: &str = r#"
 SELECT t.id, t.date, t.amount_cents, t.description, t.is_yearly, t.created_at, t.updated_at,
-       c.id, c.name, c.monthly_limit_cents, c.type, c.created_at, c.updated_at
+       c.id, c.name, c.monthly_limit_cents, c.type, c.created_at, c.updated_at,
+       c.description
 FROM "transaction" t
 LEFT JOIN category c ON c.id = t.category_id
 "#;
@@ -416,6 +417,7 @@ mod tests {
                 name: name.into(),
                 monthly_limit: 100.0,
                 category_type: CategoryType::Expense,
+                description: String::new(),
             },
         )
         .unwrap()

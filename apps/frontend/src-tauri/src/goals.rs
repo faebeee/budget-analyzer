@@ -304,6 +304,7 @@ mod tests {
                 name: name.into(),
                 monthly_limit: 0.0,
                 category_type,
+                description: String::new(),
             },
         )
         .unwrap()

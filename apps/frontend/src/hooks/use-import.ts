@@ -12,8 +12,15 @@ export function useImportPersist() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: ({ file, config }: { file: File; config: ImportConfig }) =>
-			importApi.persist(file, config),
+		mutationFn: ({
+			file,
+			config,
+			excluded,
+		}: {
+			file: File;
+			config: ImportConfig;
+			excluded: number[];
+		}) => importApi.persist(file, config, excluded),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["transactions"] });
 		},

@@ -525,6 +525,7 @@ fn seed(conn: &mut Connection, today: NaiveDate, language: Language) -> AppResul
                 name: language.pick(name).to_string(),
                 monthly_limit,
                 category_type,
+                description: String::new(),
             };
             Ok(categories::create(&tx, input)?.id)
         })

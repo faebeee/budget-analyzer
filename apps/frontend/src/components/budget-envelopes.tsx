@@ -6,32 +6,43 @@ import { formatCurrency } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { m } from "#/paraglide/messages";
 
-/** Spending past this share of the limit is shown as a warning. */
-const CAUTION_RATIO = 0.85;
+/** Overspending up to this share of the limit is orange, beyond it red. */
+const OVER_TOLERANCE_PERCENT = 10;
 
-type EnvelopeState = "none" | "unlimited" | "ok" | "caution" | "full" | "over";
+type EnvelopeState =
+	| "none"
+	| "unlimited"
+	| "available"
+	| "met"
+	| "over"
+	| "exceeded";
 
 function envelopeState(category: MonthlyAnalyticsCategory): EnvelopeState {
-	const { spent, monthlyLimit } = category;
-	if (monthlyLimit <= 0) return spent > 0 ? "unlimited" : "none";
-	if (spent > monthlyLimit) return "over";
-	if (spent === monthlyLimit) return "full";
-	return spent / monthlyLimit >= CAUTION_RATIO ? "caution" : "ok";
+	// Whole cents, so summed amounts still compare equal to the limit.
+	const spent = Math.round(category.spent * 100);
+	const limit = Math.round(category.monthlyLimit * 100);
+	if (limit <= 0) return spent > 0 ? "unlimited" : "none";
+	if (spent < limit) return "available";
+	if (spent === limit) return "met";
+	return (spent - limit) * 100 <= limit * OVER_TOLERANCE_PERCENT
+		? "over"
+		: "exceeded";
 }
 
 const FILL_COLOR: Record<EnvelopeState, string> = {
 	none: "transparent",
 	unlimited: "color-mix(in oklab, var(--muted-foreground) 40%, transparent)",
-	ok: "var(--primary)",
-	caution: "var(--caution)",
-	full: "var(--caution)",
-	over: "var(--caution)",
+	available: "var(--budget-available)",
+	met: "var(--budget-met)",
+	over: "var(--budget-over)",
+	exceeded: "var(--budget-exceeded)",
 };
 
 /**
  * One bar per expense category, filling toward the category's monthly limit.
- * Past the limit the bar is rescaled: a tick marks the limit and the overspend
- * continues in red. Income categories are listed below with their totals.
+ * Blue while budget is left, green when it is met exactly, orange up to 10%
+ * over and red beyond. Past the limit the bar is rescaled and a tick marks the
+ * limit. Income categories are listed below with their totals.
  */
 export function BudgetEnvelopes({
 	categories,
@@ -111,6 +122,7 @@ function Envelope({
 	forecast?: CategoryForecast;
 }) {
 	const state = envelopeState(category);
+	const isOver = state === "over" || state === "exceeded";
 	const { spent, monthlyLimit } = category;
 	const projected =
 		forecast && forecast.projected - spent >= MIN_FORECAST_GAP
@@ -119,23 +131,22 @@ function Envelope({
 	const headingOver =
 		projected !== null &&
 		monthlyLimit > 0 &&
-		state !== "over" &&
+		!isOver &&
 		projected > monthlyLimit;
 	// Where the month-end estimate sits on the track, while under the limit.
 	const projectedMark =
-		projected !== null && monthlyLimit > 0 && state !== "over"
+		projected !== null && monthlyLimit > 0 && !isOver
 			? Math.min((projected / monthlyLimit) * 100, 100)
 			: null;
 
 	// Share of the track filled by the budget, and where the limit sits.
-	const filled =
-		state === "over"
-			? (monthlyLimit / spent) * 100
-			: state === "unlimited"
-				? 100
-				: monthlyLimit > 0
-					? (spent / monthlyLimit) * 100
-					: 0;
+	const filled = isOver
+		? (monthlyLimit / spent) * 100
+		: state === "unlimited"
+			? 100
+			: monthlyLimit > 0
+				? (spent / monthlyLimit) * 100
+				: 0;
 	const percent =
 		monthlyLimit > 0 ? Math.round((spent / monthlyLimit) * 100) : null;
 	const motion = { "--i": index } as CSSProperties;
@@ -170,14 +181,14 @@ function Envelope({
 						background: FILL_COLOR[state],
 					}}
 				/>
-				{state === "over" && (
+				{isOver && (
 					<>
 						<span
 							className="bar-pop absolute inset-y-0 right-0 rounded-r-full"
 							style={{
 								...motion,
 								left: `calc(${filled}% + 2px)`,
-								background: "var(--expense)",
+								background: FILL_COLOR[state],
 								transformOrigin: "left center",
 							}}
 						/>
@@ -206,14 +217,16 @@ function Envelope({
 			<span
 				className={cn(
 					"text-right text-xs tabular-nums",
-					state === "over"
+					state === "exceeded"
 						? "font-medium text-expense"
-						: "text-muted-foreground",
+						: isOver
+							? "font-medium text-foreground"
+							: "text-muted-foreground",
 				)}
 			>
-				{state === "over"
+				{isOver
 					? m.envelope_over({ amount: formatCurrency(spent - monthlyLimit) })
-					: state === "full"
+					: state === "met"
 						? m.envelope_full()
 						: state === "unlimited" || state === "none"
 							? m.envelope_no_limit()

@@ -75,6 +75,11 @@ function createColumns(
 					>
 						{info.getValue() as string}
 					</Link>
+					{info.row.original.description && (
+						<p className="mt-0.5 text-xs font-normal whitespace-pre-line text-muted-foreground">
+							{info.row.original.description}
+						</p>
+					)}
 				</DataTableCell>
 			),
 		},

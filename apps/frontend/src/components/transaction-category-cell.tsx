@@ -102,7 +102,7 @@ export function TransactionCategoryCell({
 					type="button"
 					variant="outline"
 					size="xs"
-					className="shrink-0 text-muted-foreground"
+					className="max-w-full text-muted-foreground"
 					disabled={updateTransaction.isPending}
 					onClick={handleAcceptSuggestion}
 					aria-label={m.transaction_suggested_category_accept({
@@ -110,7 +110,11 @@ export function TransactionCategoryCell({
 					})}
 				>
 					<Sparkles />
-					{m.transaction_suggested_category({ name: suggestion.categoryName })}
+					<span className="truncate">
+						{m.transaction_suggested_category({
+							name: suggestion.categoryName,
+						})}
+					</span>
 				</Button>
 			) : null}
 		</div>

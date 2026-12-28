@@ -53,6 +53,8 @@ pub struct Category {
     pub monthly_limit: f64,
     #[serde(rename = "type")]
     pub category_type: CategoryType,
+    /// Empty if there is none.
+    pub description: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -64,6 +66,8 @@ pub struct CreateCategoryInput {
     pub monthly_limit: f64,
     #[serde(rename = "type")]
     pub category_type: CategoryType,
+    #[serde(default)]
+    pub description: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -73,6 +77,7 @@ pub struct UpdateCategoryInput {
     pub monthly_limit: Option<f64>,
     #[serde(rename = "type")]
     pub category_type: Option<CategoryType>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
