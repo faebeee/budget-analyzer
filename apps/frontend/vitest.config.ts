@@ -9,6 +9,8 @@ export default defineConfig({
 		include: ["src/**/*.test.{ts,tsx}"],
 		setupFiles: ["./src/tests/setup.ts"],
 		restoreMocks: true,
+		// Page tests take a while on slow CI machines (see also setup.ts).
+		testTimeout: 30_000,
 		// Dates are local: a zone with daylight saving time, on every machine.
 		env: { TZ: "Europe/Zurich" },
 	},

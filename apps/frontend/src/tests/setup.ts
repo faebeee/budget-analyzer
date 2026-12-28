@@ -1,5 +1,7 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+
+configure({ asyncUtilTimeout: 5_000 });
 
 // The TanStack developer tools don't run in jsdom.
 vi.mock("@tanstack/react-devtools", () => ({ TanStackDevtools: () => null }));

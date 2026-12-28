@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onTestFinished } from "vitest";
 import type { Category } from "#/api/categories";
 import type { Transaction } from "#/api/transactions";
 import { getRouter } from "#/router";
@@ -55,6 +56,18 @@ const DEFAULTS: Record<string, Answer> = {
 	list_transaction_months: ["2026-12"],
 	list_transaction_years: ["2026"],
 	suggest_category: null,
+	month_insights: {
+		month: "2026-12",
+		previousMonth: "2026-11",
+		daysInMonth: 31,
+		referenceDay: 31,
+		daily: [],
+		previousDaily: [],
+		recurring: [],
+		spikes: [],
+		duplicates: [],
+		forecast: null,
+	},
 	last_crash: null,
 	clear_crash: null,
 	system_info: {
@@ -87,8 +100,11 @@ export function renderApp(url: string, answers: Record<string, Answer> = {}) {
 
 	window.history.replaceState(null, "", url);
 	const router = getRouter();
+	const { queryClient } = router.options.context;
+	// Or failed requests would be retried, and reported, during later tests.
+	onTestFinished(() => queryClient.clear());
 	render(
-		<QueryClientProvider client={router.options.context.queryClient}>
+		<QueryClientProvider client={queryClient}>
 			<RouterProvider router={router} />
 		</QueryClientProvider>,
 	);
