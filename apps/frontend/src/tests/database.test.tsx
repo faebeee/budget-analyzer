@@ -38,7 +38,13 @@ function renderLocked({
 				throw { kind: "io", message: "disk full" };
 			}
 			open = true;
-			return status();
+			return {
+				...status(),
+				backup:
+					migrate === "backup"
+						? { name: "backup_budget-0.8.0-2026-12-28_140509.sqlite" }
+						: null,
+			};
 		},
 	});
 	const attempts = () =>
@@ -57,12 +63,18 @@ describe("updating an older database", () => {
 		expect(attempts()).toHaveLength(1);
 		expect(attempts()[0].migrate).toBeUndefined();
 		await within(dialog).findByText("/x/backups");
+		within(dialog).getByText(/^A copy of the database is saved first/);
+		// Going without a copy isn't offered.
+		expect(
+			within(dialog).queryByRole("button", { name: "Update without backup" }),
+		).toBeNull();
 
 		await user.click(
 			within(dialog).getByRole("button", { name: "Back up and update" }),
 		);
 		await isUnlocked();
 		expect(attempts()[1]).toMatchObject({ password: null, migrate: "backup" });
+		await screen.findByText(/backup_budget-0\.8\.0-2026-12-28_140509\.sqlite/);
 	});
 
 	it("leaves the file alone when cancelled", async () => {
@@ -101,4 +113,39 @@ describe("updating an older database", () => {
 		await screen.findByText(/^Wrong password/);
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
+});
+
+it("keeps copies from before an update in the list, with their version", async () => {
+	const regular = Array.from({ length: 30 }, (_, i) => ({
+		path: `/x/${i}`,
+		name: `${i}`,
+		createdAt: "2026-12-27T10:00:00",
+		size: 1024,
+		appVersion: null,
+	}));
+	const { user } = renderApp("/settings/database", {
+		database_status: {
+			open: true,
+			demo: false,
+			path: "/x/budget.sqlite",
+			hasSavedPassword: false,
+		},
+		backup_if_due: null,
+		backup_status: {
+			enabled: true,
+			folder: "/x/backups",
+			isDefaultFolder: true,
+			keep: 30,
+			backups: [
+				...regular,
+				{ ...regular[0], path: "/x/old", appVersion: "0.8.0" },
+			],
+		},
+	});
+	const label = await screen.findByText("Before an update, for version 0.8.0");
+	const item = label.closest("li") as HTMLElement;
+	await user.click(within(item).getByRole("button", { name: "Restore…" }));
+	await screen.findByText(
+		/^This copy is from before an update\. To go back to/,
+	);
 });

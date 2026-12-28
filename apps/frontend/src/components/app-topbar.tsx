@@ -1,7 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
 	CalendarRange,
-	Database,
 	Lock,
 	LogOut,
 	MoreHorizontal,
@@ -83,7 +82,7 @@ function useInsightCount() {
 
 /**
  * The app's top bar: the four everyday pages as pills, and the rarer ones
- * (yearly view, import, settings, database) in a menu beside them.
+ * (yearly view, import, settings) in a menu beside them.
  */
 export function AppTopbar() {
 	const pathname = useRouterState({
@@ -205,12 +204,6 @@ export function AppTopbar() {
 							<Link to="/settings/appearance">
 								<Settings />
 								{m.nav_settings()}
-							</Link>
-						</DropdownMenuItem>
-						<DropdownMenuItem asChild>
-							<Link to="/database">
-								<Database />
-								{m.nav_database()}
 							</Link>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />

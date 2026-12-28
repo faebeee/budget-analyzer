@@ -10,9 +10,10 @@ use serde_json::{Map, Value};
 use crate::dates::{parse_with_date_fns_format, to_storage};
 use crate::error::{AppError, AppResult};
 use crate::models::to_cents;
+use crate::rules::Matcher;
 use crate::transactions;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportConfig {
     pub delimiter: Option<String>,
@@ -27,6 +28,7 @@ pub struct ImportConfig {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ParsedTransaction {
     /// `yyyy-MM-dd`
     pub date: String,
@@ -34,6 +36,8 @@ pub struct ParsedTransaction {
     pub amount: f64,
     /// Already in the database: importing skips it.
     pub duplicate: bool,
+    /// The category a rule gives it when it is imported.
+    pub category_name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -92,17 +96,46 @@ fn skip_preamble(content: &str, lines: usize) -> &str {
     rest
 }
 
-fn parse_number(raw: Option<&str>, decimal_separator: &str) -> Option<f64> {
-    let trimmed = raw?.trim();
-    if trimmed.is_empty() {
+/// Reads "-1'234.50" and the like: the value and how many decimals it has.
+/// Digits may be grouped by apostrophes, spaces, commas or points, but only
+/// in threes: with "." as the decimal separator, "12,50" is no number rather
+/// than 1250.
+pub fn grouped_number(raw: &str, decimal_separator: &str) -> Option<(f64, usize)> {
+    let raw = raw.trim();
+    let (sign, digits) = match raw.strip_prefix(['-', '\u{2212}']) {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, raw.strip_prefix('+').unwrap_or(raw)),
+    };
+    let digits = digits.trim_start();
+    let (whole, decimals) = digits.split_once(decimal_separator).unwrap_or((digits, ""));
+    let all_digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let is_group = |c: char| {
+        matches!(c, '\'' | '\u{2019}' | ',' | '.') || (c.is_whitespace() && !c.is_control())
+    };
+
+    let mut groups = vec![whole];
+    if let Some(separator) = whole.chars().find(|c| !c.is_ascii_digit()) {
+        if !is_group(separator) {
+            return None;
+        }
+        groups = whole.split(separator).collect();
+        if !(1..=3).contains(&groups[0].len()) || groups[1..].iter().any(|g| g.len() != 3) {
+            return None;
+        }
+    }
+    if !all_digits(decimals)
+        || !groups.iter().all(|g| all_digits(g))
+        || (whole.is_empty() && decimals.is_empty())
+    {
         return None;
     }
-    let normalized = if decimal_separator == "." {
-        trimmed.to_string()
-    } else {
-        trimmed.replace('.', "").replacen(decimal_separator, ".", 1)
-    };
-    normalized.parse::<f64>().ok().filter(|v| v.is_finite())
+    let value: f64 = format!("0{}.{decimals}0", groups.concat()).parse().ok()?;
+    let value = if value == 0.0 { 0.0 } else { sign * value };
+    value.is_finite().then_some((value, decimals.len()))
+}
+
+pub fn parse_number(raw: Option<&str>, decimal_separator: &str) -> Option<f64> {
+    grouped_number(raw?, decimal_separator).map(|(value, _)| value)
 }
 
 fn reader<'a>(data: &'a str, delimiter: Option<&str>) -> AppResult<csv::Reader<&'a [u8]>> {
@@ -129,6 +162,21 @@ fn read_headers(reader: &mut csv::Reader<&[u8]>) -> AppResult<csv::StringRecord>
         .headers()
         .map_err(|e| AppError::BadRequest(format!("Failed to parse CSV file: {e}")))?;
     Ok(headers.clone())
+}
+
+/// The header row and all rows below it.
+pub fn table(
+    content: &str,
+    delimiter: Option<&str>,
+    header_row_index: usize,
+) -> AppResult<(csv::StringRecord, Vec<csv::StringRecord>)> {
+    let mut reader = reader(skip_preamble(content, header_row_index), delimiter)?;
+    let headers = read_headers(&mut reader)?;
+    let rows = reader
+        .records()
+        .collect::<Result<_, _>>()
+        .map_err(|e| AppError::BadRequest(format!("Failed to parse CSV file: {e}")))?;
+    Ok((headers, rows))
 }
 
 /// The column names in the header row, to choose from. Each name once, as
@@ -168,6 +216,9 @@ pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
 
     let mut transactions = Vec::new();
     let mut skipped_rows = Vec::new();
+    /// Money out, if the debit column has a value: its position and size.
+    struct Debit(usize, f64);
+    let mut debits: Vec<Debit> = Vec::new();
 
     for record in reader.records() {
         let record =
@@ -209,18 +260,24 @@ pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
         let description = field(&config.description_column)
             .map(str::trim)
             .filter(|d| !d.is_empty());
+        let mut debit = None;
         let amount = match non_empty(&config.amount_column) {
             Some(column) => parse_number(field(column), decimal_separator),
-            None => parse_number(
-                field(config.credit_column.as_deref().unwrap_or_default()),
-                decimal_separator,
-            )
-            .or_else(|| {
-                parse_number(
-                    field(config.debit_column.as_deref().unwrap_or_default()),
-                    decimal_separator,
-                )
-            }),
+            None => {
+                let value = |column: &Option<String>| {
+                    let column = column.as_deref().unwrap_or_default();
+                    parse_number(field(column), decimal_separator)
+                };
+                let credit = value(&config.credit_column);
+                debit = value(&config.debit_column);
+                // Some banks fill the side that isn't used with 0.00.
+                if credit.is_some_and(|v| v != 0.0) || debit.is_none() {
+                    debit = None;
+                    credit
+                } else {
+                    debit
+                }
+            }
         };
 
         let reason = match (date, description, amount) {
@@ -238,12 +295,24 @@ pub fn parse(content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
             continue;
         }
 
+        if let Some(debit) = debit {
+            debits.push(Debit(transactions.len(), debit));
+        }
         transactions.push(ParsedTransaction {
             date: date.unwrap().format("%Y-%m-%d").to_string(),
             description: description.unwrap().to_string(),
             amount: amount.unwrap(),
             duplicate: false,
+            category_name: None,
         });
+    }
+
+    // Some banks write money out as "-45.50", others as "45.50" and leave the
+    // sign to the name of the column.
+    if debits.iter().all(|Debit(_, value)| *value >= 0.0) {
+        for Debit(index, value) in debits.into_iter().filter(|d| d.1 != 0.0) {
+            transactions[index].amount = -value;
+        }
     }
 
     Ok(ImportResult {
@@ -279,10 +348,15 @@ pub fn mark_duplicates(conn: &Connection, parsed: &mut [ParsedTransaction]) -> A
     Ok(())
 }
 
-/// Parses the CSV and marks the rows that are already imported.
+/// Parses the CSV, marks the rows that are already imported and shows which
+/// category the others get.
 pub fn preview(conn: &Connection, content: &str, config: &ImportConfig) -> AppResult<ImportResult> {
     let mut result = parse(content, config)?;
     mark_duplicates(conn, &mut result.transactions)?;
+    let rules = Matcher::load(conn)?;
+    for t in result.transactions.iter_mut().filter(|t| !t.duplicate) {
+        t.category_name = rules.find(&t.description).map(|r| r.category_name.clone());
+    }
     Ok(result)
 }
 
@@ -304,6 +378,7 @@ pub fn persist(
     let tx = conn.transaction()?;
     // Before leaving anything out, so the marks match the preview.
     mark_duplicates(&tx, &mut parsed)?;
+    let rules = Matcher::load(&tx)?;
     let mut created = 0;
     let mut duplicates = 0;
     for (index, t) in parsed.into_iter().enumerate() {
@@ -315,7 +390,8 @@ pub fn persist(
             continue;
         }
         let date = storage_date(&t.date)?;
-        transactions::insert_imported(&tx, &date, &t.description, to_cents(t.amount))?;
+        let category = rules.find(&t.description).map(|r| r.category_id);
+        transactions::insert_imported(&tx, &date, &t.description, to_cents(t.amount), category)?;
         created += 1;
     }
     tx.commit()?;
@@ -452,6 +528,89 @@ mod tests {
         assert!(columns(CSV, Some(";"), 99).unwrap().is_empty());
         assert!(columns("", None, 0).unwrap().is_empty());
         assert!(columns(CSV, Some(";;"), 2).is_err());
+    }
+
+    #[test]
+    fn reads_grouped_numbers() {
+        let point = |raw| parse_number(Some(raw), ".");
+        assert_eq!(point("1'234.50"), Some(1234.5));
+        assert_eq!(point("-1\u{2019}234\u{2019}567.05"), Some(-1234567.05));
+        assert_eq!(point("1,234.50"), Some(1234.5));
+        assert_eq!(point("1\u{a0}234.50"), Some(1234.5));
+        assert_eq!(point("\u{2212} 45.5"), Some(-45.5));
+        assert_eq!(point("+.5"), Some(0.5));
+        assert_eq!(point("1234"), Some(1234.0));
+        // Not 1250, and nothing else that only looks like a number.
+        for raw in [
+            "12,50",
+            "1'23.40",
+            "1,234'567",
+            "12.345.678",
+            "",
+            "-",
+            ".",
+            "CHF 5",
+            "1e5",
+        ] {
+            assert_eq!(point(raw), None, "{raw}");
+        }
+        let comma = |raw| parse_number(Some(raw), ",");
+        assert_eq!(comma("1.234,50"), Some(1234.5));
+        assert_eq!(comma("1 234,50"), Some(1234.5));
+        assert_eq!(comma("1.234"), Some(1234.0));
+        assert_eq!(comma("12.50"), None);
+    }
+
+    #[test]
+    fn debits_without_a_sign_are_money_out() {
+        let read = |rows: &str| -> Vec<f64> {
+            let csv = format!("x\nx\nDatum;Text;Gutschrift;Belastung\n{rows}");
+            let result = parse(&csv, &config()).unwrap();
+            result.transactions.iter().map(|t| t.amount).collect()
+        };
+        assert_eq!(
+            read("01.02.2026;Rent;0,00;45,50\n02.02.2026;Pay;10,00;0,00\n"),
+            [-45.5, 10.0]
+        );
+        // With signs in the file, a positive one is a correction.
+        assert_eq!(
+            read("01.02.2026;Rent;;-45,50\n02.02.2026;Correction;;45,50\n"),
+            [-45.5, 45.5]
+        );
+    }
+
+    #[test]
+    fn rules_set_the_category_of_new_rows() {
+        use crate::{categories, rules};
+        let mut conn = open_in_memory().unwrap();
+        let input = r#"{"name":"Food","monthlyLimit":100,"type":"expense"}"#;
+        let food = categories::create(&conn, serde_json::from_str(input).unwrap()).unwrap();
+        let input = rules::CategoryRuleInput {
+            text: "migros".into(),
+            category_id: food.id,
+        };
+        rules::create(&conn, input).unwrap();
+
+        let shown = |conn: &Connection| -> Vec<Option<String>> {
+            let result = preview(conn, CSV, &config()).unwrap();
+            let names = result.transactions.into_iter().map(|t| t.category_name);
+            names.collect()
+        };
+        assert_eq!(shown(&conn), [None, Some("Food".into())]);
+        persist(&mut conn, CSV, &config(), &[]).unwrap();
+        let stored: Vec<(String, Option<i64>)> = conn
+            .prepare(r#"SELECT description, category_id FROM "transaction" ORDER BY id"#)
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            stored,
+            [("Lohn".into(), None), ("Migros 123".into(), Some(food.id))]
+        );
+        // Already imported rows are skipped, so no category is announced.
+        assert_eq!(shown(&conn), [None, None]);
     }
 
     #[test]

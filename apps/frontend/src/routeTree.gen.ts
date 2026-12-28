@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CategoriesRouteImport } from './routes/categories'
-import { Route as DatabaseRouteImport } from './routes/database'
 import { Route as GoalsRouteImport } from './routes/goals'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as InsightsRouteImport } from './routes/insights'
@@ -25,7 +24,9 @@ import { Route as CategoryCategoryIdRouteImport } from './routes/category.$categ
 import { Route as GoalGoalIdRouteImport } from './routes/goal.$goalId'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
+import { Route as SettingsCategoryRulesRouteImport } from './routes/settings.category-rules'
 import { Route as SettingsCurrencyRouteImport } from './routes/settings.currency'
+import { Route as SettingsDatabaseRouteImport } from './routes/settings.database'
 import { Route as SettingsImportPresetsRouteImport } from './routes/settings.import-presets'
 import { Route as SettingsReportRouteImport } from './routes/settings.report'
 import { Route as SettingsUpdatesRouteImport } from './routes/settings.updates'
@@ -38,11 +39,6 @@ const IndexRoute = IndexRouteImport.update({
 const CategoriesRoute = CategoriesRouteImport.update({
   id: '/categories',
   path: '/categories',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DatabaseRoute = DatabaseRouteImport.update({
-  id: '/database',
-  path: '/database',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GoalsRoute = GoalsRouteImport.update({
@@ -110,9 +106,19 @@ const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
   path: '/appearance',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsCategoryRulesRoute = SettingsCategoryRulesRouteImport.update({
+  id: '/category-rules',
+  path: '/category-rules',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsCurrencyRoute = SettingsCurrencyRouteImport.update({
   id: '/currency',
   path: '/currency',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsDatabaseRoute = SettingsDatabaseRouteImport.update({
+  id: '/database',
+  path: '/database',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsImportPresetsRoute = SettingsImportPresetsRouteImport.update({
@@ -134,7 +140,6 @@ const SettingsUpdatesRoute = SettingsUpdatesRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
-  '/database': typeof DatabaseRoute
   '/goals': typeof GoalsRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
@@ -147,7 +152,9 @@ export interface FileRoutesByFullPath {
   '/category/$categoryId': typeof CategoryCategoryIdRoute
   '/goal/$goalId': typeof GoalGoalIdRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
+  '/settings/category-rules': typeof SettingsCategoryRulesRoute
   '/settings/currency': typeof SettingsCurrencyRoute
+  '/settings/database': typeof SettingsDatabaseRoute
   '/settings/import-presets': typeof SettingsImportPresetsRoute
   '/settings/report': typeof SettingsReportRoute
   '/settings/updates': typeof SettingsUpdatesRoute
@@ -156,7 +163,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
-  '/database': typeof DatabaseRoute
   '/goals': typeof GoalsRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
@@ -168,7 +174,9 @@ export interface FileRoutesByTo {
   '/category/$categoryId': typeof CategoryCategoryIdRoute
   '/goal/$goalId': typeof GoalGoalIdRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
+  '/settings/category-rules': typeof SettingsCategoryRulesRoute
   '/settings/currency': typeof SettingsCurrencyRoute
+  '/settings/database': typeof SettingsDatabaseRoute
   '/settings/import-presets': typeof SettingsImportPresetsRoute
   '/settings/report': typeof SettingsReportRoute
   '/settings/updates': typeof SettingsUpdatesRoute
@@ -178,7 +186,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/categories': typeof CategoriesRoute
-  '/database': typeof DatabaseRoute
   '/goals': typeof GoalsRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
@@ -191,7 +198,9 @@ export interface FileRoutesById {
   '/category/$categoryId': typeof CategoryCategoryIdRoute
   '/goal/$goalId': typeof GoalGoalIdRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
+  '/settings/category-rules': typeof SettingsCategoryRulesRoute
   '/settings/currency': typeof SettingsCurrencyRoute
+  '/settings/database': typeof SettingsDatabaseRoute
   '/settings/import-presets': typeof SettingsImportPresetsRoute
   '/settings/report': typeof SettingsReportRoute
   '/settings/updates': typeof SettingsUpdatesRoute
@@ -202,7 +211,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/categories'
-    | '/database'
     | '/goals'
     | '/import'
     | '/insights'
@@ -215,7 +223,9 @@ export interface FileRouteTypes {
     | '/category/$categoryId'
     | '/goal/$goalId'
     | '/settings/appearance'
+    | '/settings/category-rules'
     | '/settings/currency'
+    | '/settings/database'
     | '/settings/import-presets'
     | '/settings/report'
     | '/settings/updates'
@@ -224,7 +234,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/categories'
-    | '/database'
     | '/goals'
     | '/import'
     | '/insights'
@@ -236,7 +245,9 @@ export interface FileRouteTypes {
     | '/category/$categoryId'
     | '/goal/$goalId'
     | '/settings/appearance'
+    | '/settings/category-rules'
     | '/settings/currency'
+    | '/settings/database'
     | '/settings/import-presets'
     | '/settings/report'
     | '/settings/updates'
@@ -245,7 +256,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/categories'
-    | '/database'
     | '/goals'
     | '/import'
     | '/insights'
@@ -258,7 +268,9 @@ export interface FileRouteTypes {
     | '/category/$categoryId'
     | '/goal/$goalId'
     | '/settings/appearance'
+    | '/settings/category-rules'
     | '/settings/currency'
+    | '/settings/database'
     | '/settings/import-presets'
     | '/settings/report'
     | '/settings/updates'
@@ -268,7 +280,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CategoriesRoute: typeof CategoriesRoute
-  DatabaseRoute: typeof DatabaseRoute
   GoalsRoute: typeof GoalsRoute
   ImportRoute: typeof ImportRoute
   InsightsRoute: typeof InsightsRoute
@@ -296,13 +307,6 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/categories'
       preLoaderRoute: typeof CategoriesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/database': {
-      id: '/database'
-      path: '/database'
-      fullPath: '/database'
-      preLoaderRoute: typeof DatabaseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/goals': {
@@ -396,11 +400,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAppearanceRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/category-rules': {
+      id: '/settings/category-rules'
+      path: '/category-rules'
+      fullPath: '/settings/category-rules'
+      preLoaderRoute: typeof SettingsCategoryRulesRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/currency': {
       id: '/settings/currency'
       path: '/currency'
       fullPath: '/settings/currency'
       preLoaderRoute: typeof SettingsCurrencyRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/database': {
+      id: '/settings/database'
+      path: '/database'
+      fullPath: '/settings/database'
+      preLoaderRoute: typeof SettingsDatabaseRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/import-presets': {
@@ -429,7 +447,9 @@ declare module '@tanstack/react-router' {
 
 interface SettingsRouteChildren {
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
+  SettingsCategoryRulesRoute: typeof SettingsCategoryRulesRoute
   SettingsCurrencyRoute: typeof SettingsCurrencyRoute
+  SettingsDatabaseRoute: typeof SettingsDatabaseRoute
   SettingsImportPresetsRoute: typeof SettingsImportPresetsRoute
   SettingsReportRoute: typeof SettingsReportRoute
   SettingsUpdatesRoute: typeof SettingsUpdatesRoute
@@ -438,7 +458,9 @@ interface SettingsRouteChildren {
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAppearanceRoute: SettingsAppearanceRoute,
+  SettingsCategoryRulesRoute: SettingsCategoryRulesRoute,
   SettingsCurrencyRoute: SettingsCurrencyRoute,
+  SettingsDatabaseRoute: SettingsDatabaseRoute,
   SettingsImportPresetsRoute: SettingsImportPresetsRoute,
   SettingsReportRoute: SettingsReportRoute,
   SettingsUpdatesRoute: SettingsUpdatesRoute,
@@ -452,7 +474,6 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CategoriesRoute: CategoriesRoute,
-  DatabaseRoute: DatabaseRoute,
   GoalsRoute: GoalsRoute,
   ImportRoute: ImportRoute,
   InsightsRoute: InsightsRoute,

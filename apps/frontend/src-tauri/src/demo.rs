@@ -19,6 +19,7 @@ use crate::db;
 use crate::error::AppResult;
 use crate::goals::{self, CreateGoalInput};
 use crate::models::{from_cents, CategoryType, CreateCategoryInput};
+use crate::rules::{self, CategoryRuleInput};
 use crate::settings::{self, UpdateSettingsInput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -516,6 +517,15 @@ fn entries(today: NaiveDate, language: Language) -> Vec<Entry> {
     entries
 }
 
+/// Two match transactions in `UNCATEGORIZED`.
+const RULES: &[(Text, Cat)] = &[
+    (
+        ("Greenleaf Supermarket", "Supermarkt Grünblatt"),
+        Cat::Groceries,
+    ),
+    (("Train tickets", "Zugbillette"), Cat::Transport),
+];
+
 fn seed(conn: &mut Connection, today: NaiveDate, language: Language) -> AppResult<()> {
     let tx = conn.transaction()?;
     let category_ids = CATEGORIES
@@ -561,6 +571,15 @@ fn seed(conn: &mut Connection, today: NaiveDate, language: Language) -> AppResul
                 category_id: tracked.then(|| category_ids[Cat::Savings as usize]),
                 start_date: start.to_string(),
                 target_date: (start + Months::new(months)).to_string(),
+            },
+        )?;
+    }
+    for &(text, category) in RULES {
+        rules::create(
+            &tx,
+            CategoryRuleInput {
+                text: language.pick(text).to_string(),
+                category_id: category_ids[category as usize],
             },
         )?;
     }

@@ -25,6 +25,11 @@ const MAX_KEEP: usize = 100;
 const BACKUP_INTERVAL_HOURS: i64 = 23;
 const NAME_TIME_FORMAT: &str = "%Y-%m-%d %H%M%S";
 const EXTENSION: &str = "sqlite";
+/// `backup_<file>-<app version>-<time>.sqlite`: made before the database is
+/// updated, to go back to that version of the app. Never deleted by the app.
+const UPDATE_PREFIX: &str = "backup_";
+const UPDATE_TIME_FORMAT: &str = "%Y-%m-%d_%H%M%S";
+const UPDATE_TIME_LENGTH: usize = "2026-01-31_235959".len();
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +88,8 @@ pub struct BackupInfo {
     /// Local time the backup was made, `YYYY-MM-DDTHH:MM:SS`.
     pub created_at: String,
     pub size: u64,
+    /// For one made before an update: the newest app version that opens it.
+    pub app_version: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -162,10 +169,30 @@ fn io_error(error: std::io::Error, path: &Path) -> AppError {
     }
 }
 
+/// When a backup with this file name was made and, if it was made before an
+/// update, for which version. `None` if it is no backup of `stem`.
+fn parse_name(name: &str, stem: &str) -> Option<(NaiveDateTime, Option<String>)> {
+    let name = name.strip_suffix(&format!(".{EXTENSION}"))?;
+    if let Some(time) = name.strip_prefix(&format!("{stem} ")) {
+        let time = NaiveDateTime::parse_from_str(time, NAME_TIME_FORMAT).ok()?;
+        return Some((time, None));
+    }
+    let rest = name.strip_prefix(&format!("{UPDATE_PREFIX}{stem}-"))?;
+    let (version, time) = rest.split_at_checked(rest.len().checked_sub(UPDATE_TIME_LENGTH)?)?;
+    let version = version.strip_suffix('-')?;
+    // Or it belongs to another database, whose name starts like this one.
+    let numbers: Vec<_> = version.split('.').collect();
+    if numbers.len() != 3 || numbers.iter().any(|n| n.parse::<u32>().is_err()) {
+        return None;
+    }
+    let time = NaiveDateTime::parse_from_str(time, UPDATE_TIME_FORMAT).ok()?;
+    Some((time, Some(version.to_string())))
+}
+
 /// Backups of `db_path` in `folder`, newest first. Only files named like our
 /// backups count, so other files in a shared folder are never touched.
 pub fn list(folder: &Path, db_path: &Path) -> AppResult<Vec<BackupInfo>> {
-    let prefix = format!("{} ", stem(db_path));
+    let stem = stem(db_path);
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -175,10 +202,7 @@ pub fn list(folder: &Path, db_path: &Path) -> AppResult<Vec<BackupInfo>> {
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let time = name
-                .strip_prefix(&prefix)?
-                .strip_suffix(&format!(".{EXTENSION}"))?;
-            let created = NaiveDateTime::parse_from_str(time, NAME_TIME_FORMAT).ok()?;
+            let (created, app_version) = parse_name(&name, &stem)?;
             let metadata = entry.metadata().ok().filter(|m| m.is_file())?;
             Some((
                 created,
@@ -187,12 +211,40 @@ pub fn list(folder: &Path, db_path: &Path) -> AppResult<Vec<BackupInfo>> {
                     name,
                     created_at: created.format("%Y-%m-%dT%H:%M:%S").to_string(),
                     size: metadata.len(),
+                    app_version,
                 },
             ))
         })
         .collect();
     backups.sort_by_key(|b| std::cmp::Reverse(b.0));
     Ok(backups.into_iter().map(|(_, info)| info).collect())
+}
+
+/// Copies the database into `folder` as `name`.
+fn copy(
+    db_path: &Path,
+    folder: &Path,
+    name: String,
+    now: NaiveDateTime,
+    app_version: Option<&str>,
+) -> AppResult<BackupInfo> {
+    std::fs::create_dir_all(folder).map_err(|e| io_error(e, folder))?;
+    let target = folder.join(&name);
+    if !target.exists() {
+        // Copy under a name that doesn't look like a backup, then rename, so
+        // an interrupted copy never shows up as a (broken) backup.
+        let partial = folder.join(format!("{name}.partial"));
+        std::fs::copy(db_path, &partial).map_err(|e| io_error(e, folder))?;
+        std::fs::rename(&partial, &target).map_err(|e| io_error(e, folder))?;
+    }
+    let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+    Ok(BackupInfo {
+        path: target.to_string_lossy().into_owned(),
+        name,
+        created_at: now.format("%Y-%m-%dT%H:%M:%S").to_string(),
+        size,
+        app_version: app_version.map(Into::into),
+    })
 }
 
 /// Copies the database into `folder` and deletes the oldest backups beyond
@@ -203,35 +255,37 @@ pub fn create(
     keep: usize,
     now: NaiveDateTime,
 ) -> AppResult<BackupInfo> {
-    std::fs::create_dir_all(folder).map_err(|e| io_error(e, folder))?;
-    let name = format!(
-        "{} {}.{EXTENSION}",
-        stem(db_path),
-        now.format(NAME_TIME_FORMAT)
-    );
-    let target = folder.join(&name);
-    if !target.exists() {
-        // Copy under a name that doesn't look like a backup, then rename, so
-        // an interrupted copy never shows up as a (broken) backup.
-        let partial = folder.join(format!("{name}.partial"));
-        std::fs::copy(db_path, &partial).map_err(|e| io_error(e, folder))?;
-        std::fs::rename(&partial, &target).map_err(|e| io_error(e, folder))?;
-    }
-    for old in list(folder, db_path)?.iter().skip(keep.max(1)) {
+    let time = now.format(NAME_TIME_FORMAT);
+    let name = format!("{} {time}.{EXTENSION}", stem(db_path));
+    let info = copy(db_path, folder, name, now, None)?;
+    let backups = list(folder, db_path)?;
+    let regular = backups.iter().filter(|b| b.app_version.is_none());
+    for old in regular.skip(keep.max(1)) {
         let _ = std::fs::remove_file(&old.path);
     }
-    let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
-    Ok(BackupInfo {
-        path: target.to_string_lossy().into_owned(),
-        name,
-        created_at: now.format("%Y-%m-%dT%H:%M:%S").to_string(),
-        size,
-    })
+    Ok(info)
 }
 
-/// Whether an automatic backup should run: on, and the newest one is old.
+/// Copies the database before it is updated. `app_version` is the one to go
+/// back to with this copy.
+pub fn create_before_update(
+    db_path: &Path,
+    folder: &Path,
+    app_version: &str,
+    now: NaiveDateTime,
+) -> AppResult<BackupInfo> {
+    let time = now.format(UPDATE_TIME_FORMAT);
+    let name = format!(
+        "{UPDATE_PREFIX}{}-{app_version}-{time}.{EXTENSION}",
+        stem(db_path)
+    );
+    copy(db_path, folder, name, now, Some(app_version))
+}
+
+/// Whether an automatic backup should run: the newest one is old. Those made
+/// before an update don't count, as they hold the data from before it.
 pub fn is_due(backups: &[BackupInfo], now: NaiveDateTime) -> bool {
-    match backups.first() {
+    match backups.iter().find(|b| b.app_version.is_none()) {
         None => true,
         Some(newest) => NaiveDateTime::parse_from_str(&newest.created_at, "%Y-%m-%dT%H:%M:%S")
             .map(|created| (now - created).num_hours() >= BACKUP_INTERVAL_HOURS)
@@ -372,12 +426,45 @@ mod tests {
             name: String::new(),
             created_at: "2026-01-01T10:00:00".into(),
             size: 1,
+            app_version: None,
         };
         assert!(!is_due(
             std::slice::from_ref(&backup),
             at("2026-01-02 08:00:00")
         ));
         assert!(is_due(&[backup], at("2026-01-02 09:00:00")));
+    }
+
+    #[test]
+    fn copies_from_before_an_update_are_listed_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("budget.sqlite");
+        std::fs::write(&db, b"old format").unwrap();
+        let folder = dir.path().join("backups");
+        let info = create_before_update(&db, &folder, "0.8.0", at("2025-12-28 14:05:09")).unwrap();
+        assert_eq!(info.name, "backup_budget-0.8.0-2025-12-28_140509.sqlite");
+        assert!(is_due(
+            &list(&folder, &db).unwrap(),
+            at("2025-12-28 14:06:00")
+        ));
+
+        // More regular backups than are kept: only those are deleted.
+        for day in 1..=4 {
+            create(&db, &folder, 2, at(&format!("2026-01-0{day} 10:00:00"))).unwrap();
+        }
+        // Databases whose names start alike don't share them.
+        let other = dir.path().join("budget-2.sqlite");
+        std::fs::write(&other, b"other").unwrap();
+        create_before_update(&other, &folder, "0.8.0", at("2026-02-01 10:00:00")).unwrap();
+        std::fs::write(folder.join("backup_budget-é.sqlite"), b"x").unwrap();
+
+        let backups = list(&folder, &db).unwrap();
+        assert_eq!(backups.len(), 3);
+        assert_eq!(backups[2].name, info.name);
+        assert_eq!(backups[2].app_version.as_deref(), Some("0.8.0"));
+        assert_eq!(backups[2].created_at, "2025-12-28T14:05:09");
+        assert_eq!(std::fs::read(&backups[2].path).unwrap(), b"old format");
+        assert_eq!(list(&folder, &other).unwrap().len(), 1);
     }
 
     #[test]

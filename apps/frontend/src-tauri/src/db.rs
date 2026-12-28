@@ -67,7 +67,23 @@ CREATE INDEX idx_goal_category ON goal (category_id);
     r#"
 ALTER TABLE category ADD COLUMN description TEXT NOT NULL DEFAULT '';
 "#,
+    r#"
+CREATE TABLE category_rule (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    text        TEXT    NOT NULL,
+    category_id INTEGER NOT NULL REFERENCES category (id) ON DELETE CASCADE,
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+
+CREATE INDEX idx_category_rule_category ON category_rule (category_id);
+"#,
 ];
+
+/// For each migration but the last: the newest release of the app that opens
+/// a file with only the migrations up to it. Names the backup made before an
+/// update. When you append a migration, add the latest release here.
+const LAST_APP_VERSIONS: [&str; MIGRATIONS.len() - 1] = ["0.4.1", "0.4.1", "0.5.0", "0.8.0"];
 
 pub(crate) fn is_permission_denied(error: &std::io::Error) -> bool {
     // EACCES maps to PermissionDenied; macOS privacy protection (TCC) on
@@ -209,16 +225,18 @@ pub fn open(path: &Path, password: &str) -> AppResult<Connection> {
 }
 
 /// Opens a database and migrates it. Call it only after the user confirmed.
-/// `before` runs first if there is something to migrate, e.g. to make a
-/// backup; if it fails, the file stays as it is.
+/// `before` runs first if there is something to migrate, to make a backup. It
+/// gets the newest app version that opens the file as it is now. If it fails,
+/// the file stays as it is.
 pub fn open_and_migrate(
     path: &Path,
     password: &str,
-    before: impl FnOnce() -> AppResult<()>,
+    before: impl FnOnce(&str) -> AppResult<()>,
 ) -> AppResult<Connection> {
     let mut conn = unlock(path, password)?;
-    if applied_migrations(&conn)? < MIGRATIONS.len() {
-        before()?;
+    let applied = applied_migrations(&conn)?;
+    if applied < MIGRATIONS.len() {
+        before(LAST_APP_VERSIONS[applied.saturating_sub(1)])?;
         migrate(&mut conn)?;
     }
     Ok(conn)
@@ -328,6 +346,54 @@ pub(crate) mod tests {
         assert_eq!(categories[0].description, "");
     }
 
+    #[test]
+    fn files_from_0_8_get_category_rules_and_keep_their_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("budget.sqlite");
+        let conn = Connection::open(&path).unwrap();
+        apply_key(&conn, "correct horse").unwrap();
+        configure(&conn).unwrap();
+        conn.pragma_update(None, "application_id", APPLICATION_ID)
+            .unwrap();
+        for sql in &MIGRATIONS[..4] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 4).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO category
+                 (name, monthly_limit_cents, type, description, created_at, updated_at)
+               VALUES ('Food', 1000, 'expense', 'Weekly shop', 'x', 'x');
+               INSERT INTO "transaction"
+                 (date, amount_cents, description, category_id, created_at, updated_at)
+               VALUES ('2026-12-01T00:00:00', -500, 'Migros', 1, 'x', 'x'),
+                      ('2026-12-02T00:00:00', -700, 'Migros', NULL, 'x', 'x');"#,
+        )
+        .unwrap();
+        drop(conn);
+
+        assert!(matches!(
+            open(&path, "correct horse"),
+            Err(AppError::MigrationRequired)
+        ));
+        let mut conn = open_and_migrate(&path, "correct horse", |version| {
+            assert_eq!(version, "0.8.0");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            crate::categories::get(&conn, 1).unwrap().description,
+            "Weekly shop"
+        );
+        assert_eq!(crate::transactions::get(&conn, 1).unwrap().amount, -5.0);
+        assert!(crate::rules::list(&conn).unwrap().is_empty());
+        let input = crate::rules::CategoryRuleInput {
+            text: "Migros".into(),
+            category_id: 1,
+        };
+        crate::rules::create(&conn, input).unwrap();
+        assert_eq!(crate::rules::apply(&mut conn).unwrap(), 1);
+    }
+
     /// A file as the app left it when only the first 3 migrations existed.
     pub(crate) fn create_old_file(path: &Path, password: &str) {
         let conn = Connection::open(path).unwrap();
@@ -365,13 +431,14 @@ pub(crate) mod tests {
             Err(AppError::WrongPassword)
         ));
         // Without the backup, there is no migration either.
-        let failed = open_and_migrate(&path, "correct horse", || {
+        let failed = open_and_migrate(&path, "correct horse", |_| {
             Err(AppError::Other("disk full".into()))
         });
         assert!(failed.is_err());
         assert_eq!(std::fs::read(&path).unwrap(), original);
 
-        let conn = open_and_migrate(&path, "correct horse", || {
+        let conn = open_and_migrate(&path, "correct horse", |version| {
+            assert_eq!(version, "0.5.0");
             std::fs::copy(&path, &copy)?;
             Ok(())
         })
@@ -382,7 +449,7 @@ pub(crate) mod tests {
 
         // Up to date now: opens as usual and asks for no backup again.
         drop(open(&path, "correct horse").unwrap());
-        open_and_migrate(&path, "correct horse", || panic!("nothing to migrate")).unwrap();
+        open_and_migrate(&path, "correct horse", |_| panic!("nothing to migrate")).unwrap();
     }
 
     #[test]

@@ -188,7 +188,7 @@ function PaletteBody({ close }: { close: () => void }) {
 			group: "pages",
 			label: m.nav_database(),
 			icon: Database,
-			run: () => navigate({ to: "/database" }),
+			run: () => navigate({ to: "/settings/database" }),
 		},
 		{
 			id: "new-transaction",

@@ -3,6 +3,7 @@ mod backup;
 mod categories;
 mod commands;
 mod crash;
+mod csv_detect;
 mod csv_import;
 mod dates;
 mod db;
@@ -12,6 +13,7 @@ mod goals;
 mod insights;
 mod models;
 mod pg_import;
+mod rules;
 mod settings;
 mod transactions;
 mod trigram;
@@ -128,6 +130,11 @@ pub fn run() {
             commands::create_category,
             commands::update_category,
             commands::delete_category,
+            commands::list_category_rules,
+            commands::create_category_rule,
+            commands::update_category_rule,
+            commands::delete_category_rule,
+            commands::apply_category_rules,
             commands::list_goals,
             commands::get_goal,
             commands::create_goal,
@@ -147,6 +154,7 @@ pub fn run() {
             commands::month_insights,
             commands::list_subscriptions,
             commands::set_recurring_ignored,
+            commands::import_detect,
             commands::import_columns,
             commands::import_preview,
             commands::import_persist,

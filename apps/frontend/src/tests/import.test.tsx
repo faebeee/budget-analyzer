@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
+import { readText } from "#/api/import";
 import { type Args, renderApp } from "#/tests/app";
 
 const row = (description: string, duplicate = false) => ({
@@ -40,8 +41,9 @@ function withBankPreset() {
 	localStorage.setItem("import-preset", "saved:bank");
 }
 
-async function renderImport() {
+async function renderImport(detection?: unknown) {
 	const app = renderApp("/import", {
+		import_detect: detection ?? { preset: null, config: null },
 		// As if the header row was the one with index 6.
 		import_columns: ({ headerRowIndex }: Args) =>
 			headerRowIndex === 6 ? COLUMNS : [],
@@ -217,6 +219,98 @@ describe("import", () => {
 		const select = await screen.findByLabelText("Preset");
 		await waitFor(() => expect(select.textContent).toBe("UBS"));
 		expect(calls("import_preview")).toEqual([]);
+	});
+});
+
+describe("detecting how to read a file", () => {
+	const detectedConfig = {
+		delimiter: ",",
+		headerRowIndex: 6,
+		dateColumn: "Datum",
+		dateFormat: "yyyy-MM-dd",
+		descriptionColumn: "Notification text",
+		amountColumn: "Credit in CHF",
+		creditColumn: null,
+		debitColumn: null,
+		decimalSeparator: ",",
+	};
+
+	it("fills the fields when no preset fits", async () => {
+		withBankPreset();
+		const { calls, preview } = await renderImport({
+			preset: null,
+			config: detectedConfig,
+		});
+		await screen.findByText(/^The settings were read from the file/);
+		// The preset was tried; the empty custom settings weren't.
+		expect(calls("import_detect")[0].presets).toMatchObject([
+			{ dateColumn: "Date" },
+		]);
+		expect(screen.getByLabelText("Preset").textContent).toBe("Custom");
+		expect(screen.getByLabelText("Date format")).toHaveProperty(
+			"value",
+			"yyyy-MM-dd",
+		);
+		await preview();
+		const { creditColumn, debitColumn, ...used } = detectedConfig;
+		expect(calls("import_preview")[0].config).toEqual(used);
+	});
+
+	it("chooses the preset that fits, starting with the current one", async () => {
+		localStorage.setItem(
+			"import-saved-presets",
+			JSON.stringify([
+				{ name: "Bank", mapping: BANK },
+				{ name: "UBS", mapping: { ...BANK, dateColumn: "Datum" } },
+			]),
+		);
+		localStorage.setItem("import-preset", "saved:ubs");
+		const { calls } = await renderImport({ preset: 1, config: null });
+		await screen.findByText("Preset “Bank” fits this file.");
+		expect(calls("import_detect")[0].presets).toMatchObject([
+			{ dateColumn: "Datum" },
+			{ dateColumn: "Date" },
+		]);
+		expect(screen.getByLabelText("Preset").textContent).toBe("Bank");
+		expect(calls("import_preview")).toEqual([]);
+	});
+
+	it("says so when the settings are unclear, and changes nothing", async () => {
+		withBankPreset();
+		await renderImport();
+		await screen.findByText(/couldn't be detected/);
+		expect(screen.getByLabelText("Preset").textContent).toBe("Bank");
+	});
+
+	it("previews a dropped file right away, with the categories", async () => {
+		const { calls } = renderApp("/categories", {
+			import_detect: { preset: null, config: detectedConfig },
+			import_columns: COLUMNS,
+			import_preview: {
+				transactions: [{ ...row("Migros"), categoryName: "Food" }],
+				skippedRows: [],
+			},
+		});
+		await screen.findByRole("heading", { name: "Categories" });
+		const file = new File(["csv"], "bank.csv", { type: "text/csv" });
+		fireEvent.drop(window, {
+			dataTransfer: { types: ["Files"], files: [file] },
+		});
+		const table = within(await screen.findByRole("table"));
+		table.getByText("Food");
+		expect(calls("import_preview")).toHaveLength(1);
+	});
+});
+
+describe("the encoding of a file", () => {
+	const read = (bytes: number[]) =>
+		readText(new File([new Uint8Array(bytes)], "bank.csv"));
+
+	it("is UTF-8, UTF-16 or the one of Windows", async () => {
+		expect(await read([0xef, 0xbb, 0xbf, 0x5a, 0xc3, 0xbc])).toBe("Zü");
+		expect(await read([0x5a, 0xfc, 0x80])).toBe("Zü€");
+		expect(await read([0xff, 0xfe, 0x5a, 0, 0xfc, 0])).toBe("Zü");
+		expect(await read([])).toBe("");
 	});
 });
 

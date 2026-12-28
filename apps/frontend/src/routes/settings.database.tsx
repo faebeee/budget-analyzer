@@ -11,7 +11,6 @@ import {
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import type { BackupInfo } from "#/api/backups";
-import { Page, PageHeader } from "#/components/page";
 import { Button } from "#/components/ui/button";
 import {
 	Card,
@@ -56,7 +55,9 @@ import {
 import { ApiError } from "#/lib/api-client";
 import { m } from "#/paraglide/messages";
 
-export const Route = createFileRoute("/database")({ component: DatabasePage });
+export const Route = createFileRoute("/settings/database")({
+	component: DatabasePage,
+});
 
 function errorMessage(error: unknown): string {
 	if (error instanceof ApiError && error.kind === "wrongPassword") {
@@ -70,23 +71,14 @@ function errorMessage(error: unknown): string {
 
 function DatabasePage() {
 	const isDemo = useIsDemo();
+	if (isDemo) return <DemoCard />;
 	return (
-		<Page>
-			<PageHeader
-				title={m.settings_title()}
-				description={m.settings_subtitle()}
-			/>
-			{isDemo ? (
-				<DemoCard />
-			) : (
-				<div className="space-y-6">
-					<DatabaseFileCard />
-					<BackupCard />
-					<ChangePasswordCard />
-					<PostgresImportCard />
-				</div>
-			)}
-		</Page>
+		<div className="space-y-6">
+			<DatabaseFileCard />
+			<BackupCard />
+			<ChangePasswordCard />
+			<PostgresImportCard />
+		</div>
 	);
 }
 
@@ -260,6 +252,10 @@ function BackupCard() {
 		});
 
 	const latest = status?.backups[0];
+	// Those from before an update stay available, however old they are.
+	const shownBackups = (status?.backups ?? []).filter(
+		(backup, index) => index < SHOWN_BACKUPS || backup.appVersion,
+	);
 
 	return (
 		<Card>
@@ -376,7 +372,7 @@ function BackupCard() {
 							{m.backup_list_title({ count: status.backups.length })}
 						</h3>
 						<ul className="divide-y rounded-md border">
-							{status.backups.slice(0, SHOWN_BACKUPS).map((backup) => (
+							{shownBackups.map((backup) => (
 								<li
 									key={backup.path}
 									className="flex items-center justify-between gap-4 px-3 py-2 text-sm"
@@ -386,6 +382,13 @@ function BackupCard() {
 										<span className="ml-2 text-xs text-muted-foreground">
 											{formatSize(backup.size)}
 										</span>
+										{backup.appVersion && (
+											<span className="block text-xs text-muted-foreground">
+												{m.backup_before_update({
+													version: backup.appVersion,
+												})}
+											</span>
+										)}
 									</span>
 									<Button
 										variant="ghost"
@@ -417,6 +420,11 @@ function BackupCard() {
 						</DialogTitle>
 						<DialogDescription>{m.backup_restore_body()}</DialogDescription>
 					</DialogHeader>
+					{restoring?.appVersion && (
+						<p className="text-sm">
+							{m.backup_restore_version({ version: restoring.appVersion })}
+						</p>
+					)}
 					{error && <p className="text-sm text-destructive">{error}</p>}
 					<DialogFooter>
 						<Button variant="outline" onClick={() => setRestoring(null)}>

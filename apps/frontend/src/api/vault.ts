@@ -1,3 +1,4 @@
+import type { BackupInfo } from "#/api/backups";
 import { call } from "#/lib/api-client";
 
 export interface DatabaseStatus {
@@ -6,6 +7,11 @@ export interface DatabaseStatus {
 	demo: boolean;
 	path: string | null;
 	hasSavedPassword: boolean;
+}
+
+export interface UnlockResult extends DatabaseStatus {
+	/** The copy that was made because the file had to be updated. */
+	backup: BackupInfo | null;
 }
 
 export interface RecentFile {
@@ -28,7 +34,7 @@ export interface PostgresImportResult {
 	transactions: number;
 }
 
-/** The user's answer when a file from an older version must be updated. */
+/** Skipping the backup is only offered once it has failed. */
 export type MigrationChoice = "backup" | "skipBackup";
 
 export const vaultApi = {
@@ -49,7 +55,7 @@ export const vaultApi = {
 		remember: boolean,
 		migrate?: MigrationChoice,
 	) =>
-		call<DatabaseStatus>("open_database", {
+		call<UnlockResult>("open_database", {
 			input: { path, password, remember, migrate },
 		}),
 	/** Where backups of this file go; also works while it is locked. */

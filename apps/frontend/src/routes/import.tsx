@@ -7,11 +7,12 @@ import {
 	Pencil,
 	Save,
 	Settings2,
+	Tag,
 	Undo2,
 	Upload,
 	X,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { ParsedTransaction, SkippedRow } from "#/api/import";
 import {
@@ -42,6 +43,7 @@ import {
 } from "#/components/ui/select";
 import {
 	useImportColumns,
+	useImportDetection,
 	useImportPersist,
 	useImportPreview,
 } from "#/hooks/use-import";
@@ -50,10 +52,12 @@ import { formatCurrency } from "#/lib/format";
 import {
 	buildConfig,
 	CUSTOM_PRESET,
+	hasAllColumns,
 	type ImportPreset,
 	loadImportChoice,
 	loadSavedPresets,
 	type Mapping,
+	mappingFromConfig,
 	savedPresetId,
 	saveImportChoice,
 	storeSavedPresets,
@@ -75,6 +79,12 @@ export const Route = createFileRoute("/import")({
 
 /** Date, description and amount. */
 const MIN_COLUMNS = 3;
+
+/** What a file is read with: a saved preset or custom settings. */
+interface Choice {
+	preset: string;
+	mapping: Mapping;
+}
 
 /** A previewed transaction and its position in the parsed file. */
 type PreviewRow = ParsedTransaction & { index: number };
@@ -124,21 +134,24 @@ const previewColumns: DataTableColumnDef<PreviewRow, unknown>[] = [
 	{
 		accessorKey: "description",
 		header: () => (
-			<DataTableHead style={{ width: 360 }}>
-				{m.transaction_description()}
-			</DataTableHead>
+			// Without a width, it takes the space the others leave.
+			<DataTableHead>{m.transaction_description()}</DataTableHead>
 		),
-		size: 360,
-		minSize: 160,
 		cell: (info) => (
 			<DataTableCell
 				className={cn(
 					"font-medium",
 					info.row.original.duplicate && "text-muted-foreground",
 				)}
-				style={{ width: info.column.getSize() }}
 			>
 				{info.getValue() as string}
+				{info.row.original.categoryName && (
+					<span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+						<Tag className="size-3 shrink-0" aria-hidden="true" />
+						<span className="sr-only">{m.transaction_category()}</span>
+						{info.row.original.categoryName}
+					</span>
+				)}
 			</DataTableCell>
 		),
 	},
@@ -217,6 +230,7 @@ const skippedColumns: DataTableColumnDef<SkippedRow, unknown>[] = [
 ];
 
 function ImportPage() {
+	const detect = useImportDetection();
 	const preview = useImportPreview();
 	const persist = useImportPersist();
 	const navigate = useNavigate();
@@ -231,6 +245,10 @@ function ImportPage() {
 	const [editedName, setEditedName] = useState("");
 	const [saveOpen, setSaveOpen] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
+	/** What was found out about the chosen file. */
+	const [detected, setDetected] = useState<string | null>(null);
+	/** The last chosen file, in case another one is still being looked at. */
+	const latestFile = useRef<File | null>(null);
 	const [dragging, setDragging] = useState(false);
 	/** Positions of the previewed transactions the user removed. */
 	const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
@@ -244,6 +262,7 @@ function ImportPage() {
 		setPreset(value);
 		setEditedName("");
 		setFormError(null);
+		setDetected(null);
 		// The preview was made with the other mapping.
 		preview.reset();
 	};
@@ -285,7 +304,62 @@ function ImportPage() {
 		setEditedName(edited.name);
 	};
 
-	const runPreview = async (chosen: File | null) => {
+	/**
+	 * Finds the preset that fits a file, the current one first, or reads the
+	 * settings from the file. Returns what to use, or null if that is unclear.
+	 */
+	const detectSettings = async (chosen: File): Promise<Choice | null> => {
+		const choices: Choice[] = [
+			{ preset, mapping: usedMapping },
+			...savedPresets
+				.filter((item) => item.id !== preset)
+				.map((item) => ({ preset: item.id, mapping: item.mapping })),
+			...(isCustom ? [] : [{ preset: CUSTOM_PRESET, mapping }]),
+		].filter((choice) => hasAllColumns(choice.mapping));
+		const candidates = choices.flatMap((choice) => {
+			const config = buildConfig(choice.mapping);
+			return config ? [{ ...choice, config }] : [];
+		});
+
+		let fitting: Choice | null = null;
+		let message = m.import_detect_failed();
+		try {
+			const result = await detect.mutateAsync({
+				file: chosen,
+				presets: candidates.map((candidate) => candidate.config),
+			});
+			if (result.preset !== null) {
+				fitting = candidates[result.preset];
+				const { preset: id } = fitting;
+				const saved = savedPresets.find((item) => item.id === id);
+				message = saved
+					? m.import_detect_preset({ name: saved.name })
+					: m.import_detect_last();
+			} else if (result.config) {
+				const mapping = mappingFromConfig(result.config);
+				fitting = { preset: CUSTOM_PRESET, mapping };
+				message = m.import_detect_file();
+			}
+		} catch (error) {
+			toastError(error);
+		}
+		if (latestFile.current !== chosen) return null;
+
+		setDetected(message);
+		if (fitting) {
+			setPreset(fitting.preset);
+			if (fitting.preset === CUSTOM_PRESET) setMapping(fitting.mapping);
+			else setEditedName("");
+		}
+		return fitting;
+	};
+
+	const runPreview = async (
+		chosen: File | null,
+		choice: Choice,
+		/** Those in the file, if known. */
+		columns: readonly string[] = [],
+	) => {
 		setFormError(null);
 
 		if (!chosen) {
@@ -293,19 +367,17 @@ function ImportPage() {
 			return;
 		}
 
-		const config = buildConfig(usedMapping);
-		const invalid = mappingError(usedMapping);
+		const config = buildConfig(choice.mapping);
+		const invalid = mappingError(choice.mapping);
 		if (!config || invalid) {
 			setFormError(invalid);
 			return;
 		}
 
-		// Every row would be skipped. A file that was just dropped has no
-		// known columns yet, and is simply tried.
+		// Every row would be skipped.
 		if (
-			chosen === file &&
-			columnNames.length > 0 &&
-			!usedColumns(mapping).every((name) => columnNames.includes(name))
+			columns.length > 0 &&
+			!usedColumns(choice.mapping).every((name) => columns.includes(name))
 		) {
 			setFormError(m.import_columns_required());
 			return;
@@ -314,7 +386,7 @@ function ImportPage() {
 		setRemoved(new Set());
 		try {
 			await preview.mutateAsync({ file: chosen, config });
-			saveImportChoice(preset, mapping);
+			saveImportChoice(choice.preset, choice.mapping);
 		} catch (error) {
 			toastError(error);
 		}
@@ -322,10 +394,10 @@ function ImportPage() {
 
 	const handlePreview = (event: React.FormEvent) => {
 		event.preventDefault();
-		void runPreview(file);
+		void runPreview(file, { preset, mapping: usedMapping }, columnNames);
 	};
 
-	const chooseFile = (
+	const chooseFile = async (
 		chosen: File | null | undefined,
 		autoPreview: boolean,
 	) => {
@@ -334,16 +406,20 @@ function ImportPage() {
 			toast.error(m.import_drop_not_csv({ name: chosen.name }));
 			return;
 		}
+		latestFile.current = chosen;
 		setFile(chosen);
+		setFormError(null);
+		setDetected(null);
 		preview.reset();
-		if (autoPreview) void runPreview(chosen);
+		const choice = await detectSettings(chosen);
+		if (choice && autoPreview) await runPreview(chosen, choice);
 	};
 
 	// A CSV dropped anywhere on the window (see CsvDropZone) is previewed
-	// right away with the remembered mapping.
+	// right away if it is clear how to read it.
 	const takeDropped = useEffectEvent(() => {
 		const dropped = takePendingImport();
-		if (dropped) chooseFile(dropped, true);
+		if (dropped) void chooseFile(dropped, true);
 	});
 	useEffect(() => {
 		takeDropped();
@@ -378,7 +454,9 @@ function ImportPage() {
 	};
 
 	const resetForm = () => {
+		latestFile.current = null;
 		setFile(null);
+		setDetected(null);
 		setFormError(null);
 		preview.reset();
 	};
@@ -396,7 +474,7 @@ function ImportPage() {
 	const canPersist = newCount > 0 && !persist.isPending;
 
 	const isPersisting = persist.isPending;
-	const busy = preview.isPending || isPersisting;
+	const busy = detect.isPending || preview.isPending || isPersisting;
 	const columns = useMemo<DataTableColumnDef<PreviewRow, unknown>[]>(
 		() => [
 			...previewColumns,
@@ -500,11 +578,17 @@ function ImportPage() {
 									accept=".csv,.txt,text/csv"
 									className="sr-only"
 									onChange={(event) => {
-										chooseFile(event.target.files?.[0], false);
+										void chooseFile(event.target.files?.[0], false);
 										event.target.value = "";
 									}}
 								/>
 							</label>
+							<p
+								aria-live="polite"
+								className="text-sm text-muted-foreground empty:hidden"
+							>
+								{detected}
+							</p>
 						</div>
 
 						{savedPresets.length > 0 && (
@@ -597,10 +681,7 @@ function ImportPage() {
 						)}
 
 						<div className="flex items-center gap-4">
-							<Button
-								type="submit"
-								disabled={preview.isPending || persist.isPending}
-							>
+							<Button type="submit" disabled={busy}>
 								<Upload />
 								{m.import_preview_button()}
 							</Button>

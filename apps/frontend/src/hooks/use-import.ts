@@ -33,6 +33,13 @@ export function useImportColumns(
 	});
 }
 
+export function useImportDetection() {
+	return useMutation({
+		mutationFn: ({ file, presets }: { file: File; presets: ImportConfig[] }) =>
+			importApi.detect(file, presets),
+	});
+}
+
 export function useImportPreview() {
 	return useMutation({
 		mutationFn: ({ file, config }: { file: File; config: ImportConfig }) =>

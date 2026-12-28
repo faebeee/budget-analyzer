@@ -84,7 +84,7 @@ one-time manual install.
   Keychain, Windows Credential Manager, Linux Secret Service) and unlocks the
   last file automatically. Without it, the app asks every time it starts.
 - The database locks when the app quits, or when you click **Lock**.
-- **Database** page: change the password (re-encrypts the file), turn the saved
+- **Settings → Database**: change the password (re-encrypts the file), turn the saved
   password on or off, and import data from the old server version.
 - Lock the database before copying the file, so every change has been written.
   When you're not using the app the file is self-contained (no `-wal`/`-shm` side files).
@@ -92,19 +92,23 @@ one-time manual install.
 ### Database updates
 
 - A new version of the app may need to change the database. It then asks before
-  touching the file: **Back up and update** copies it to the backup folder
-  first, and **Cancel** leaves it as it is.
-- Older versions of the app can't open an updated file. To go back, use that
-  backup with the older version.
+  touching the file, and **Cancel** leaves it as it is. Before the update, it
+  saves a copy in the backup folder, named
+  `backup_<file>-<app version>-<YYYY-MM-DD_HHMMSS>.sqlite`. Updating without a
+  copy is only offered if saving it failed.
+- Older versions of the app can't open an updated file. To go back, restore that
+  copy under **Settings → Database**, quit, and install the version in its name
+  (the newest one that can open it) before you unlock the database. These
+  copies are never deleted by the app.
 - Every change to the schema or to stored data is a migration: append it to
-  `MIGRATIONS` in `apps/frontend/src-tauri/src/db.rs` and never edit one that
-  was released.
+  `MIGRATIONS` in `apps/frontend/src-tauri/src/db.rs`, add the latest release to
+  `LAST_APP_VERSIONS` there, and never edit a migration that was released.
 
 ### Backups
 
 - While a database is unlocked, the app copies the encrypted file once a day
   to a backup folder and keeps the newest 10 copies (both changeable on the
-  **Database** page). The default folder is in the app's data folder, so it is
+  **Settings → Database**). The default folder is in the app's data folder, so it is
   on the same device: choose a folder on an external drive or a synced folder
   to also be covered if the device is lost.
 - Backups are named `<file> YYYY-MM-DD HHMMSS.sqlite`. Only files with that
@@ -152,12 +156,18 @@ when you exit the demo.
   show where spending is heading: bills still due plus day-to-day spending at
   a pace blended from this month and the previous three. Insights warns when a
   category is heading over its limit.
-- **Import**: drop a CSV file anywhere on the window and pick its columns from a
-  list read from the header row. **Save as preset** keeps the settings under a
+- **Import**: drop a CSV file anywhere on the window. The preset that fits is
+  chosen by itself; without one, the delimiter, header row, columns, date format
+  and decimal separator are read from the file. Check them, or pick the columns
+  from a list. **Save as preset** keeps the settings under a
   name, such as your bank's, and the last choice is remembered. **Settings →
   Import presets** is where presets are added, changed and deleted; they are
   kept on this device. Rows that are already in the database are marked and
   skipped (identical rows in one file are each imported once).
+- **Category rules** (**Settings → Category rules**): transactions whose
+  description contains a rule's text get its category when they are imported.
+  The longest matching text wins. Rules can also be applied to transactions that
+  have no category yet; a category that is already set never changes.
 - **Keyboard**: ⌘K opens the command menu (pages, actions, transactions); press
   `?` or ⌘/ for the list of shortcuts. ⌥←/→ steps months; in the sort card,
   1–4 pick a category, Enter saves and S skips. On macOS, the same commands
@@ -167,7 +177,7 @@ when you exit the demo.
 
 1. Start the old database: `docker compose up -d` (uses `compose.yaml` and the
    existing `postgres-data` volume).
-2. In the app, create a **new** database file, open **Database → Import from
-   PostgreSQL** and import (defaults match `compose.yaml`).
+2. In the app, create a **new** database file, open **Settings → Database →
+   Import from PostgreSQL** and import (defaults match `compose.yaml`).
 3. Once you've checked the data, delete `compose.yaml` and, if you like, the
    Docker volume.

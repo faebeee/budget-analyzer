@@ -9,6 +9,7 @@ use crate::analytics::{self, MonthlyAnalytics, YearlyAnalytics};
 use crate::backup::{self, BackupInfo, BackupStatus, UpdateBackupSettingsInput};
 use crate::categories;
 use crate::crash;
+use crate::csv_detect::{self, Detection};
 use crate::csv_import::{self, ImportConfig, ImportResult, PersistResult};
 use crate::db;
 use crate::demo::{self, Language};
@@ -20,10 +21,12 @@ use crate::models::{
     TransactionSearch, TransactionSearchResult, UpdateCategoryInput, UpdateTransactionInput,
 };
 use crate::pg_import::{self, PostgresConfig, PostgresImportResult};
+use crate::rules::{self, CategoryRule, CategoryRuleInput};
 use crate::settings::{self, Settings, UpdateSettingsInput};
 use crate::transactions;
 use crate::vault::{
-    self, DatabaseStatus, MigrationChoice, OpenDatabase, RecentFile, UnlockInput, Vault,
+    self, DatabaseStatus, MigrationChoice, OpenDatabase, RecentFile, UnlockInput, UnlockResult,
+    Vault,
 };
 
 // ---------------------------------------------------------------------------
@@ -120,23 +123,26 @@ pub fn create_database(
 }
 
 /// Opens the file; one from an older version of the app is only migrated if
-/// the user confirmed it, after a backup unless they declined one.
+/// the user confirmed it, after a backup, which is returned.
 fn open_file(
     vault: &Vault,
     path: &std::path::Path,
     password: &str,
     migrate: Option<MigrationChoice>,
-) -> AppResult<rusqlite::Connection> {
+) -> AppResult<(rusqlite::Connection, Option<BackupInfo>)> {
     let Some(choice) = migrate else {
-        return db::open(path, password);
+        return Ok((db::open(path, password)?, None));
     };
-    db::open_and_migrate(path, password, || {
+    let mut made = None;
+    let conn = db::open_and_migrate(path, password, |app_version| {
         if choice == MigrationChoice::Backup {
-            let (folder, keep, _) = backup_folder(vault, path)?;
-            backup::create(path, &folder, keep, backup::now())?;
+            let (folder, _, _) = backup_folder(vault, path)?;
+            let info = backup::create_before_update(path, &folder, app_version, backup::now())?;
+            made = Some(info);
         }
         Ok(())
-    })
+    })?;
+    Ok((conn, made))
 }
 
 /// Where backups of this file go. Works while it is still locked.
@@ -148,11 +154,11 @@ pub fn locate_backup_folder(vault: State<Vault>, path: String) -> AppResult<Stri
 }
 
 #[tauri::command(async)]
-pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<DatabaseStatus> {
+pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<UnlockResult> {
     let path = vault::canonical(&input.path)?;
-    match input.password {
+    let backup = match input.password {
         Some(password) => {
-            let conn = open_file(&vault, &path, &password, input.migrate)?;
+            let (conn, backup) = open_file(&vault, &path, &password, input.migrate)?;
             apply_remember(&vault, &path, &password, input.remember)?;
             set_open(
                 &vault,
@@ -161,11 +167,12 @@ pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<Datab
                     conn,
                 },
             )?;
+            backup
         }
         None => {
             let password = vault::keychain_get(&path).ok_or(AppError::WrongPassword)?;
             match open_file(&vault, &path, &password, input.migrate) {
-                Ok(conn) => {
+                Ok((conn, backup)) => {
                     vault.remember_recent(&path, true)?;
                     set_open(
                         &vault,
@@ -174,6 +181,7 @@ pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<Datab
                             conn,
                         },
                     )?;
+                    backup
                 }
                 Err(AppError::WrongPassword) => {
                     // Password was changed elsewhere (e.g. on another device):
@@ -185,8 +193,11 @@ pub fn open_database(vault: State<Vault>, input: UnlockInput) -> AppResult<Datab
                 Err(e) => return Err(e),
             }
         }
-    }
-    status(&vault)
+    };
+    Ok(UnlockResult {
+        status: status(&vault)?,
+        backup,
+    })
 }
 
 /// Opens the demo: sample data in memory. It is not added to the recent files
@@ -304,6 +315,39 @@ pub fn delete_category(vault: State<Vault>, id: i64) -> AppResult<Category> {
 // ---------------------------------------------------------------------------
 // Goals
 // ---------------------------------------------------------------------------
+
+#[tauri::command(async)]
+pub fn list_category_rules(vault: State<Vault>) -> AppResult<Vec<CategoryRule>> {
+    vault.with_conn(|c| rules::list(c))
+}
+
+#[tauri::command(async)]
+pub fn create_category_rule(
+    vault: State<Vault>,
+    input: CategoryRuleInput,
+) -> AppResult<CategoryRule> {
+    vault.with_conn(|c| rules::create(c, input))
+}
+
+#[tauri::command(async)]
+pub fn update_category_rule(
+    vault: State<Vault>,
+    id: i64,
+    input: CategoryRuleInput,
+) -> AppResult<CategoryRule> {
+    vault.with_conn(|c| rules::update(c, id, input))
+}
+
+#[tauri::command(async)]
+pub fn delete_category_rule(vault: State<Vault>, id: i64) -> AppResult<CategoryRule> {
+    vault.with_conn(|c| rules::remove(c, id))
+}
+
+/// Gives transactions without a category the one of the rule that matches.
+#[tauri::command(async)]
+pub fn apply_category_rules(vault: State<Vault>) -> AppResult<usize> {
+    vault.with_conn(rules::apply)
+}
 
 #[tauri::command(async)]
 pub fn list_goals(vault: State<Vault>) -> AppResult<Vec<Goal>> {
@@ -428,6 +472,12 @@ pub fn set_recurring_ignored(vault: State<Vault>, key: String, ignored: bool) ->
 // ---------------------------------------------------------------------------
 // CSV import
 // ---------------------------------------------------------------------------
+
+/// Which preset fits a CSV file or, if none does, the settings to read it.
+#[tauri::command(async)]
+pub fn import_detect(content: String, presets: Vec<ImportConfig>) -> Detection {
+    csv_detect::detect(&content, &presets)
+}
 
 /// The column names of a CSV file, without importing anything.
 #[tauri::command(async)]
@@ -666,7 +716,7 @@ mod tests {
             &self,
             password: Option<&str>,
             migrate: Option<MigrationChoice>,
-        ) -> AppResult<DatabaseStatus> {
+        ) -> AppResult<UnlockResult> {
             let input = UnlockInput {
                 path: self.path_string(),
                 password: password.map(Into::into),
@@ -737,12 +787,37 @@ mod tests {
         assert_eq!(std::fs::read(f.path()).unwrap(), original);
         assert!(f.backups().is_empty());
 
-        f.open(Some(PASSWORD), Some(MigrationChoice::Backup))
+        let made = f
+            .open(Some(PASSWORD), Some(MigrationChoice::Backup))
+            .unwrap()
+            .backup
             .unwrap();
         assert_eq!(f.category_names(), ["Food"]);
         let backups = f.backups();
         assert_eq!(backups.len(), 1);
+        assert_eq!(backups[0].path, made.path);
+        assert!(made.name.starts_with("backup_budget-0.5.0-"));
         assert_eq!(std::fs::read(&backups[0].path).unwrap(), original);
+    }
+
+    #[test]
+    fn restoring_the_copy_from_before_an_update_brings_the_old_file_back() {
+        let f = Fixture::new();
+        db::tests::create_old_file(&f.path(), PASSWORD);
+        let original = std::fs::read(f.path()).unwrap();
+        let result = f.open(Some(PASSWORD), Some(MigrationChoice::Backup));
+        let made = result.unwrap().backup.unwrap();
+        f.add_category("After");
+
+        restore_backup(f.vault(), made.path).unwrap();
+        assert_eq!(std::fs::read(f.path()).unwrap(), original);
+        // Left as it is, for the older version of the app.
+        assert!(matches!(
+            f.open(Some(PASSWORD), None),
+            Err(AppError::MigrationRequired)
+        ));
+        assert_eq!(std::fs::read(f.path()).unwrap(), original);
+        assert_eq!(f.backups().len(), 2);
     }
 
     #[test]
@@ -770,7 +845,7 @@ mod tests {
     fn a_remembered_password_unlocks_and_follows_password_changes() {
         let f = Fixture::with_database(true);
         close_database(f.vault()).unwrap();
-        assert!(f.open(None, None).unwrap().has_saved_password);
+        assert!(f.open(None, None).unwrap().status.has_saved_password);
 
         assert!(matches!(
             change_password(f.vault(), "wrong password".into(), "battery staple".into()),

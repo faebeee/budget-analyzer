@@ -1,5 +1,13 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { Bug, Coins, Download, FileUp, Palette } from "lucide-react";
+import {
+	Bug,
+	Coins,
+	Database,
+	Download,
+	FileUp,
+	Palette,
+	Tags,
+} from "lucide-react";
 import { Page, PageHeader } from "#/components/page";
 import { m } from "#/paraglide/messages";
 
@@ -19,11 +27,13 @@ const SECTIONS = [
 		icon: Coins,
 		title: m.app_settings_currency_title,
 	},
+	{ to: "/settings/category-rules", icon: Tags, title: m.rules_title },
 	{
 		to: "/settings/import-presets",
 		icon: FileUp,
 		title: m.import_presets_title,
 	},
+	{ to: "/settings/database", icon: Database, title: m.nav_database },
 	{
 		to: "/settings/updates",
 		icon: Download,

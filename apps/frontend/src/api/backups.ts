@@ -7,6 +7,8 @@ export interface BackupInfo {
 	/** Local time, `YYYY-MM-DDTHH:MM:SS`. */
 	createdAt: string;
 	size: number;
+	/** Made before an update: the newest app version that opens it. */
+	appVersion: string | null;
 }
 
 export interface BackupStatus {

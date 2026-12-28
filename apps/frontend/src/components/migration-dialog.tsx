@@ -24,7 +24,8 @@ export interface PendingMigration {
 
 /**
  * Asks before a database file from an older version of the app is updated.
- * Until the user confirms, the file is not touched.
+ * Until the user confirms, the file is not touched. A copy is made first, to
+ * be able to go back to the older version.
  */
 export function MigrationDialog({
 	migration,
@@ -36,22 +37,28 @@ export function MigrationDialog({
 	const openDatabase = useOpenDatabase();
 	const { data: folder } = useBackupFolder(migration.path);
 	const [error, setError] = useState<string | null>(null);
+	const [failed, setFailed] = useState(false);
 	const busy = openDatabase.isPending;
 
 	const update = async (migrate: MigrationChoice) => {
 		setError(null);
 		try {
-			await openDatabase.mutateAsync({
+			const { backup } = await openDatabase.mutateAsync({
 				path: migration.path,
 				password: migration.password,
 				remember: migration.remember,
 				migrate,
 			});
-			toast.success(
-				migrate === "backup" ? m.migration_done_backup() : m.migration_done(),
-			);
+			toast.success(m.migration_done(), {
+				description: backup
+					? m.migration_done_backup({ name: backup.name })
+					: undefined,
+				// Long enough to read the file name.
+				duration: 20_000,
+			});
 		} catch (err) {
 			setError(vaultErrorMessage(err));
+			setFailed(true);
 		}
 	};
 
@@ -71,6 +78,7 @@ export function MigrationDialog({
 				</DialogHeader>
 				<div className="grid gap-3 text-sm">
 					<p>{m.migration_warning()}</p>
+					<p>{m.migration_backup_info()}</p>
 					{folder && (
 						<div className="rounded-xl border bg-muted/50 px-4 py-3">
 							<p className="font-medium">{m.migration_backup_folder()}</p>
@@ -94,14 +102,16 @@ export function MigrationDialog({
 					>
 						{m.category_cancel()}
 					</Button>
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => update("skipBackup")}
-						disabled={busy}
-					>
-						{m.migration_without_backup()}
-					</Button>
+					{failed && (
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => update("skipBackup")}
+							disabled={busy}
+						>
+							{m.migration_without_backup()}
+						</Button>
+					)}
 					<Button
 						type="button"
 						onClick={() => update("backup")}

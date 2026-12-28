@@ -18,10 +18,12 @@ it("shows each section of the settings on its own page", async () => {
 
 	for (const [section, content] of [
 		["Currency", "Currency label"],
+		["Category rules", /^No rules yet/],
 		["Import presets", "Add preset…"],
+		["Database", "No database file in the demo"],
 		["Updates", "Check for updates automatically"],
 		["Report a problem", "Report a problem…"],
-	]) {
+	] as const) {
 		await user.click(sidebar.getByRole("link", { name: section }));
 		await screen.findByText(content);
 		expect(current()).toEqual([section]);

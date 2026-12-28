@@ -52,6 +52,8 @@ const DEFAULTS: Record<string, Answer> = {
 	get_settings: { currency: "CHF" },
 	list_recent_files: [],
 	list_categories: [],
+	list_category_rules: [],
+	import_detect: { preset: null, config: null },
 	list_transactions: [],
 	list_transaction_months: ["2026-12"],
 	list_transaction_years: ["2026"],

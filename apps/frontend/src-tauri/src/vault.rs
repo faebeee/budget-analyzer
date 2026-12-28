@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use crate::backup::BackupInfo;
 use crate::error::{AppError, AppResult};
 
 #[cfg(not(test))]
@@ -225,6 +226,15 @@ pub struct DatabaseStatus {
     pub has_saved_password: bool,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlockResult {
+    #[serde(flatten)]
+    pub status: DatabaseStatus,
+    /// The copy that was made because the file had to be updated.
+    pub backup: Option<BackupInfo>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnlockInput {
@@ -241,6 +251,7 @@ pub struct UnlockInput {
 #[serde(rename_all = "camelCase")]
 pub enum MigrationChoice {
     Backup,
+    /// Only offered once a backup has failed.
     SkipBackup,
 }
 

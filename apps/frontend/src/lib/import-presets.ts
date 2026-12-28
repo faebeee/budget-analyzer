@@ -103,6 +103,16 @@ export function buildConfig(mapping: Mapping): ImportConfig | null {
 	};
 }
 
+/** The opposite of `buildConfig`. */
+export function mappingFromConfig(config: ImportConfig): Mapping {
+	const given = Object.entries(config).filter(([, value]) => value != null);
+	return readMapping({
+		...Object.fromEntries(given),
+		headerRowIndex: String(config.headerRowIndex ?? 0),
+		amountMode: config.amountColumn ? "single" : "creditDebit",
+	});
+}
+
 /** The same for names that only differ in case, so those replace each other. */
 export function savedPresetId(name: string): string {
 	return `saved:${name.trim().toLowerCase()}`;

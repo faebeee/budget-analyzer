@@ -302,19 +302,20 @@ pub fn count_by_composite(
     )?)
 }
 
-/// Inserts an uncategorized transaction from a CSV import.
+/// Inserts a transaction from a CSV import.
 pub fn insert_imported(
     conn: &Connection,
     date: &str,
     description: &str,
     amount_cents: i64,
+    category_id: Option<i64>,
 ) -> AppResult<()> {
     let now = now_storage();
     conn.execute(
         r#"INSERT INTO "transaction"
            (date, amount_cents, description, category_id, is_yearly, created_at, updated_at)
-           VALUES (?1, ?2, ?3, NULL, 0, ?4, ?4)"#,
-        params![date, amount_cents, description, now],
+           VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)"#,
+        params![date, amount_cents, description, category_id, now],
     )?;
     Ok(())
 }

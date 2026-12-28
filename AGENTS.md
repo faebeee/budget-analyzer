@@ -12,5 +12,6 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 # Database changes
 
 - Change the schema or stored data only through a new entry at the end of `MIGRATIONS` in `apps/frontend/src-tauri/src/db.rs`. Never edit or reorder existing entries, and never alter tables anywhere else.
-- Never migrate an existing file without the user's confirmation. `db::open` must keep failing with `MigrationRequired`; only `db::open_and_migrate` migrates, after the user chose in `migration-dialog.tsx` whether to back up first.
+- Never migrate an existing file without the user's confirmation. `db::open` must keep failing with `MigrationRequired`; only `db::open_and_migrate` migrates, after the user confirmed in `migration-dialog.tsx`.
+- Always save a copy first (`backup::create_before_update`) and tell the user its name. Updating without one may only be offered after saving it failed. With each new migration, add the latest release to `LAST_APP_VERSIONS` in `db.rs`: it is the version in the name of the copy.
 - Test each migration with a database from the version before it, and say in the release notes that the file will be updated.
