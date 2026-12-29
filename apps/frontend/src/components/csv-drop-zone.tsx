@@ -11,9 +11,10 @@ function hasFiles(event: DragEvent): boolean {
 
 /**
  * Drop a bank CSV anywhere on the window to import it: the import page
- * opens with the file and previews it right away.
+ * opens with the file and previews it right away. While the database is
+ * locked, that happens once it is unlocked.
  */
-export function CsvDropZone() {
+export function CsvDropZone({ locked }: { locked: boolean }) {
 	const navigate = useNavigate();
 	const [dragging, setDragging] = useState(false);
 
@@ -25,6 +26,11 @@ export function CsvDropZone() {
 		}
 		setPendingImport(file);
 		navigate({ to: "/import" });
+		if (locked) {
+			toast.info(m.import_drop_locked({ name: file.name }), {
+				duration: 10_000,
+			});
+		}
 	});
 
 	useEffect(() => {

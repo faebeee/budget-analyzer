@@ -156,7 +156,8 @@ when you exit the demo.
   show where spending is heading: bills still due plus day-to-day spending at
   a pace blended from this month and the previous three. Insights warns when a
   category is heading over its limit.
-- **Import**: drop a CSV file anywhere on the window. The preset that fits is
+- **Import**: click **Import** at the top right, or drop a CSV file anywhere on
+  the window, even while the database is locked. The preset that fits is
   chosen by itself; without one, the delimiter, header row, columns, date format
   and decimal separator are read from the file. Check them, or pick the columns
   from a list. **Save as preset** keeps the settings under a

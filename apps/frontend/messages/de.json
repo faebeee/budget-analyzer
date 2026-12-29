@@ -497,6 +497,7 @@
   "import_drop_title": "Loslassen zum Importieren",
   "import_drop_body": "Die Datei wird zuerst in einer Vorschau gezeigt, bevor etwas gespeichert wird.",
   "import_drop_not_csv": "„{name}“ ist keine CSV-Datei. Transaktionen bei der Bank als CSV exportieren.",
+  "import_drop_locked": "„{name}“ wird im Import geöffnet, sobald du deine Datenbank entsperrst.",
   "backup_title": "Sicherungen",
   "backup_subtitle": "Kopien der verschlüsselten Datenbankdatei. Eine Sicherung öffnet sich mit dem Passwort, das die Datenbank beim Sichern hatte.",
   "backup_auto_label": "Automatisch sichern",

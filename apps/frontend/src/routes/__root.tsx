@@ -52,7 +52,6 @@ function OpenDatabaseServices({ demo }: { demo: boolean }) {
 		<>
 			{!demo && <AutoBackup />}
 			<CommandCenter />
-			<CsvDropZone />
 		</>
 	);
 }
@@ -77,6 +76,7 @@ function RootComponent() {
 			) : (
 				<UnlockScreen />
 			)}
+			{!isPending && <CsvDropZone locked={!status?.open} />}
 			<ReportDialog />
 			<Toaster />
 			{import.meta.env.DEV && (

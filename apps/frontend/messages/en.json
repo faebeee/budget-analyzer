@@ -497,6 +497,7 @@
   "import_drop_title": "Drop to import",
   "import_drop_body": "The file is previewed before anything is saved.",
   "import_drop_not_csv": "“{name}” isn't a CSV file. Export your transactions from your bank as CSV.",
+  "import_drop_locked": "“{name}” opens in the import as soon as you unlock your database.",
   "backup_title": "Backups",
   "backup_subtitle": "Copies of the encrypted database file. A backup opens with the password the database had when it was made.",
   "backup_auto_label": "Back up automatically",

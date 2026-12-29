@@ -82,7 +82,8 @@ function useInsightCount() {
 
 /**
  * The app's top bar: the four everyday pages as pills, and the rarer ones
- * (yearly view, import, settings) in a menu beside them.
+ * (yearly view, subscriptions, settings) in a menu beside them. Importing and
+ * searching have buttons of their own.
  */
 export function AppTopbar() {
 	const pathname = useRouterState({
@@ -146,6 +147,24 @@ export function AppTopbar() {
 			</nav>
 
 			<div className="flex items-center gap-2">
+				{/* Only the icon in small windows, so everything stays in one row
+				    for longer. */}
+				<Button
+					asChild
+					variant="outline"
+					className="h-11 min-w-11 gap-2 rounded-full bg-card px-3 min-[70rem]:px-4"
+				>
+					<Link
+						to="/import"
+						title={m.shortcut_import()}
+						activeProps={{ className: "border-foreground" }}
+					>
+						<Upload />
+						<span className="sr-only min-[70rem]:not-sr-only">
+							{m.nav_import()}
+						</span>
+					</Link>
+				</Button>
 				<Button
 					variant="outline"
 					className="h-11 gap-2 rounded-full bg-card px-4 text-muted-foreground"
@@ -191,12 +210,6 @@ export function AppTopbar() {
 							<Link to="/search">
 								<Search />
 								{m.nav_search()}
-							</Link>
-						</DropdownMenuItem>
-						<DropdownMenuItem asChild>
-							<Link to="/import">
-								<Upload />
-								{m.nav_import()}
 							</Link>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />

@@ -302,6 +302,56 @@ describe("detecting how to read a file", () => {
 	});
 });
 
+describe("getting to the import", () => {
+	it("has a button in the top bar, and no menu entry", async () => {
+		const { user } = renderApp("/categories");
+		await user.click(await screen.findByRole("button", { name: "More" }));
+		await screen.findByRole("menuitem", { name: "Settings" });
+		expect(screen.queryByRole("menuitem", { name: "Import" })).toBeNull();
+		await user.keyboard("{Escape}");
+		await user.click(await screen.findByRole("link", { name: "Import" }));
+		await screen.findByLabelText(/Drop a CSV file/);
+	});
+
+	it("keeps a file dropped on the unlock screen until it is unlocked", async () => {
+		let open = false;
+		const status = () => ({
+			open,
+			demo: false,
+			path: null,
+			hasSavedPassword: false,
+		});
+		const { user, calls } = renderApp("/categories", {
+			database_status: status,
+			backup_if_due: null,
+			list_recent_files: [
+				{
+					path: "/x/budget.sqlite",
+					name: "budget.sqlite",
+					exists: true,
+					hasSavedPassword: false,
+				},
+			],
+			open_database: () => {
+				open = true;
+				return { ...status(), backup: null };
+			},
+		});
+		const recent = await screen.findByText("budget.sqlite");
+		const file = new File(["csv"], "bank.csv", { type: "text/csv" });
+		const drop = { dataTransfer: { types: ["Files"], files: [file] } };
+		// Handled, or the window would open the file itself.
+		expect(fireEvent.drop(window, drop)).toBe(false);
+		await screen.findByText(/^“bank.csv” opens in the import as soon as/);
+		expect(calls("import_detect")).toEqual([]);
+
+		await user.click(recent);
+		await user.type(screen.getByLabelText("Password"), "correct horse{Enter}");
+		await screen.findByText("bank.csv");
+		await waitFor(() => expect(calls("import_detect")).toHaveLength(1));
+	});
+});
+
 describe("the encoding of a file", () => {
 	const read = (bytes: number[]) =>
 		readText(new File([new Uint8Array(bytes)], "bank.csv"));
